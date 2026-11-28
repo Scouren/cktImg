@@ -4,8 +4,8 @@ Oracle: seeded violations. A legal drawing is damaged in one known way; the gate
 that damage and only that kind.
 """
 import copy, os, unittest
-from cktintent import draw, gates
-from cktintent.circuit import Ckt
+from cktimg import draw, gates
+from cktimg.circuit import Ckt
 
 with open(os.path.join(os.path.dirname(__file__), "decks", "ota5.sp")) as _f:
     DECK = _f.read()

@@ -64,7 +64,7 @@ A change ships when a script says all of these:
   share in the people's drawings (`--people`) falls;
 - the numbers that moved are in the commit message.
 
-The recorded numbers are in `README.md`.
+The recorded numbers are in [`README.md`](../README.md).
 
 ## Known gaps
 

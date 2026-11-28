@@ -35,7 +35,7 @@ def findings(paths):
 
 def main():
     """Check the package and the tools. -> the exit status."""
-    paths = sorted(glob.glob(os.path.join(ROOT, "cktintent", "*.py")) + glob.glob(os.path.join(ROOT, "tools", "*.py")))
+    paths = sorted(glob.glob(os.path.join(ROOT, "python", "*.py")) + glob.glob(os.path.join(ROOT, "tools", "*.py")))
     found = findings(paths)
     print("\n".join(found) if found else "%d files clean" % len(paths))
     return 1 if found else 0

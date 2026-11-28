@@ -13,8 +13,10 @@ DECKS = sorted(glob.glob(os.path.join(ROOT, "tests", "decks", "*.sp")))
 
 
 def run(args, seed="0"):
-    env = dict(os.environ, PYTHONHASHSEED=seed, PYTHONPATH=ROOT)
-    return subprocess.run([sys.executable, "-m", "cktintent"] + args, env=env, cwd=ROOT, capture_output=True, text=True)
+    env = dict(os.environ, PYTHONHASHSEED=seed)
+    # `python -m cktimg`, with the package loaded from ../python as tools/_src.py does
+    main = "import runpy, sys; sys.path.insert(0, 'tools'); import _src; runpy.run_module('cktimg', run_name='__main__', alter_sys=True)"
+    return subprocess.run([sys.executable, "-c", main] + args, env=env, cwd=ROOT, capture_output=True, text=True)
 
 
 class CommandLine(unittest.TestCase):
@@ -66,7 +68,7 @@ class Manual(unittest.TestCase):
     """CONTROLS.md is what an agent reads: what it shows must be what the tool does."""
 
     def setUp(self):
-        with open(os.path.join(ROOT, "CONTROLS.md")) as f:
+        with open(os.path.join(ROOT, "docs", "CONTROLS.md")) as f:
             self.manual = f.read()
 
     def block_after(self, marker):
@@ -110,7 +112,7 @@ class HouseRules(unittest.TestCase):
         makers = {"place", "rows", "columns", "axes", "route", "maze", "draw", "boxes", "render", "report"}
         for oracle, allowed in (("gates", {"symbols"}), ("judge", {"circuit", "geom", "controls", "contract"}),
                                 ("contract", {"circuit", "view", "defaults"}), ("defaults", {"circuit"}), ("view", set())):
-            with open(os.path.join(ROOT, "cktintent", oracle + ".py")) as f:
+            with open(os.path.join(ROOT, "python", oracle + ".py")) as f:
                 tree = ast.parse(f.read())
             used = set()
             for node in ast.walk(tree):

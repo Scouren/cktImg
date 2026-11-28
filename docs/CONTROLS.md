@@ -12,7 +12,7 @@ One statement per line; `#` starts a comment. Put the lines in a file of their o
 deck behind `*@` so a simulator skips them. The order of names inside a `match` or a `stage`
 means nothing: only `flow` states an order.
 
-    python3 -m cktintent deck.sp [statements.ctl] -o drawing.svg
+    python3 -m cktimg deck.sp [statements.ctl] -o drawing.svg
 
 ## 1. `net <nets> : supply | ground | bias | clock | signal` (what a net is)
 
@@ -105,8 +105,8 @@ Promised, and checked on every drawing:
 | B5 | a two-pin part with an end that feeds only gates, ports or capacitors lies flat |
 | B6 | a gate faces what drives it; an input gate faces its port |
 
-Done by default, not promised (what people do often, with the count in `cktintent/defaults.py`
-and `cktintent/route.py`):
+Done by default, not promised (what people do often, with the count in `python/defaults.py`
+and `python/route.py`):
 
 | id | default |
 |---|---|
@@ -166,6 +166,109 @@ with one line too many, `flow vout -> in`):
 - `ILLEGAL <gate> <sentence>` lines, if any. A legal drawing has none: every net is joined
   by wire or by name and nothing else is (`lvs`), no two symbols overlap (`overlap`), no
   wire enters a symbol (`pierce`).
+
+## 5. For a program: `devices`, `symbols`, `place`
+
+A program that knows more than the deck (SpiceRack, with a PDK's device table; Schemify, with
+its symbols) hands that knowledge in as data. It is never a statement and never carries a
+coordinate. `draw(deck, statements, *, devices=None, symbols=None)` and `place(...)` (the same
+arguments) take them; with neither, the drawing is what sections 1 to 4 describe.
+
+**`devices`**: `{master: object}`, the master being the model or cell name an `X` (or `M`,
+`J`, `Q`) card ends with, case ignored; the object has `cls`, `polarity`, `terminals`,
+`roles` and `tags` (a `sprack.Device` does; cktImg imports nothing from it). An `X` instance
+of a master whose `cls` is `nmos pmos npn pnp njfet pjfet nmes pmes diode res cap ind` (or
+`mos bjt jfet mesfet` with a polarity) is drawn as that device, each node on the pin its
+`roles` entry names (`drain gate source bulk`, `collector base emitter`, `anode cathode`; a
+resistor, capacitor or inductor takes its first two nodes), whatever order the terminals
+come in. Any other master is a block. `tags` are kept on the device; those in `rvt lvt hvt
+slvt sram thick_ox finfet` are drawn as a small text badge by its name (class `badge` in
+the SVG; the badge is not geometry), and no other tag is.
+
+**`symbols`**: plain data, `{"unit": int, "masters": {master: Symbol}, "classes": {cls: Symbol}}`,
+a Symbol being `{"pins": [{"name", "x", "y", "hidden"?}], "box": [x0, y0, x1, y1]}`.
+For each device the first that fits is used: `masters[master]`, `classes[class]`, the
+built-in symbol, a generated box. The class is `nmos pmos npn pnp njfet pjfet res cap ind
+diode vsource isource switch opamp block` or the card's type (`vcvs`, ...). `symbol_from`
+on each placed device says which was used (`master`, `class`, `builtin`, `box`); a symbol
+that cannot be used is said in `notes` with the reason, and the next is tried.
+
+The canonical frame: lengths are the caller's own; `unit` is the caller's pin-to-pin length of
+a two-pin symbol (cktImg's is 40 px, so a length `v` is `v * 40 / unit` px). x grows right, y
+grows down, the origin is the symbol's own origin, wherever the caller put it. A pin must
+come to a multiple of 10 px; one that does not refuses the symbol. `box` is the region no
+wire or symbol enters: a pin lies on its edge or outside it (the box grows to hold it); a pin
+inside it refuses the symbol. A wire leaves a pin straight away from the box.
+
+What each kind of device may be: a two-pin part takes its first two non-hidden pins as `a`
+and `b`, on opposite sides of the box. A transistor takes `D`, `G`, `S` (`C`, `B`, `E` for a
+bipolar; else the first three pins in that order) with the drain and source on opposite sides
+and the gate on a third; a pin named `B`, `bulk` or `body` is the body: it is reported but never
+wired. A block takes each of the deck's pins by name, else by the order of its pins; any
+box, any pins. Any turn the placer chooses for a transistor or a two-pin part is honoured: it
+turns the symbol, so its pins stay the caller's. Pins and body are used by the placer, the
+router, the gates and the renderer alike, so every wire ends on a supplied pin.
+
+The placement (what `place` returns, and `Result.schema`) is plain data: `devices`
+(`name`, `type`, `nets` by pin, `x`, `y` the origin, `terminals` the point of every pin,
+`tags`, `symbol_from`, and for a caller's symbol `rotation` 0/90/180/270, `mirror`
+`none`/`x`, and `symbol.names` {terminal: the caller's pin name}), `wires` (`net`,
+`segments`), `markers`, `labels`, `junctions`, `symbol_unit` and the other keys of the corpus
+schema. All lengths are px (the caller's `x * 40 / unit`). To stand a symbol: mirror it about
+the vertical axis first if `mirror` is `x`, turn it `rotation` degrees clockwise (y down), then
+add `x`, `y`; each pin lands on its `terminals` point. The report is `{"legal", "findings",
+"notes", "outcome", "read_back", "start", "moved"}`: the read-back text of the command line, as data.
+
+    from collections import namedtuple
+    from cktimg import place
+
+    Device = namedtuple("Device", "cls polarity terminals roles tags")
+    devices = {"sky130_fd_pr__nfet_01v8": Device("nmos", "n", ("d", "g", "s", "b"),
+                                                  ("drain", "gate", "source", "bulk"), frozenset({"rvt"}))}
+    nfet = {"pins": [{"name": "D", "x": 20, "y": -20}, {"name": "G", "x": -20, "y": 0},
+                     {"name": "S", "x": 20, "y": 20}, {"name": "B", "x": 20, "y": 0, "hidden": True}],
+            "box": [-20, -20, 20, 20]}
+    symbols = {"unit": 40, "masters": {"sky130_fd_pr__nfet_01v8": nfet}}
+    deck = "X1 out in 0 0 sky130_fd_pr__nfet_01v8 w=1 l=0.15\nR1 vdd out 10k\n"
+    placement, report = place(deck, devices=devices, symbols=symbols)
+    for d in placement["devices"]:
+        print(d["name"], d["symbol_from"], d["rotation"], d["mirror"], d["tags"])
+    print(report["legal"], len(placement["wires"]) > 0)
+
+prints:
+
+    X1 master 0 none ['rvt']
+    R1 builtin 0 none []
+    True True
+
+**`start`**: a placement `place` returned, given back (data in, never a statement; it carries
+the coordinates, the read-back never does). `draw` and `place` take `start=`.
+
+- Added: every device of the start that the deck still has is unchanged (same type and
+  master), and the deck's new devices are two-pin parts or blocks only (a removed two-pin part
+  or block is fine). Every kept device is exactly where it was, with its orientation; only
+  the new ones are placed, beside the pins they serve, and every wire is routed afresh. A new
+  part is attached, not given a row, so a part the baseline would stand upright (B2, D5) may
+  lie flat; and the router can be slow where a new part sits in a crowded gap.
+- Reseeded: anything else (a new or removed transistor, a changed master): every device is
+  placed afresh, but a kept upright transistor keeps the gate side it had. A flat transistor's
+  flip is not kept. The report says which kept devices moved.
+- The same, if the drawing around the kept devices is not legal, or a new part would stand left
+  of or above them.
+
+The report gains `start` (`added`, `reseeded`, or null when no device of the start is in the
+deck) and `moved` (kept devices that are not where they were; empty when `added`); the
+read-back has a `start:` line with the reason and the names. A start that is not a placement
+raises ValueError.
+
+    deck2 = deck + "C1 out 0 1p\n"
+    placement2, report2 = place(deck2, devices=devices, symbols=symbols, start=placement)
+    kept = placement2["devices"][0]["x"] == placement["devices"][0]["x"]
+    print(report2["start"], report2["moved"], kept, report2["legal"])
+
+prints:
+
+    added [] True True
 
 ## Examples
 

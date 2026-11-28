@@ -41,6 +41,9 @@ def block_sides(dev):
 
 def block_size(dev):
     """(half width, half height) of a block's box, in px."""
+    if dev.sym is not None:
+        x0, y0, x1, y1 = dev.sym.box
+        return max(-x0, x1), max(-y0, y1)
     s = block_sides(dev)
     hw = max(40, 10 * max(len(s["top"]), len(s["bottom"])) + 20)
     hh = max(20, 10 * max(len(s["left"]), len(s["right"])) + 10)
@@ -53,7 +56,17 @@ def _spread(n):
 
 
 def pins(dev, o):
-    """{pin: (dx, dy, ex, ey)}: offset from the device origin and the way a wire leaves."""
+    """{pin: (dx, dy, ex, ey)}: offset from the device origin and the way a wire leaves. A
+    device with the caller's symbol (`dev.sym`) has the caller's pins, turned as the
+    built-in ones are in this orientation."""
+    if dev.sym is None:
+        return _pins(dev, o)
+    if dev.kind == "blk":
+        return {p: v for p, v in dev.sym.block()[0].items() if p in dev.nets}
+    return dev.sym.at(_pins(dev, o))[0]
+
+
+def _pins(dev, o):
     if dev.kind == "t":
         if o["upright"]:
             sx = 1 if o["gate"] == "left" else -1
@@ -82,6 +95,8 @@ def pins(dev, o):
 
 def body(dev, o):
     """(x0, y0, x1, y1): the closed box the symbol covers, as offsets from its origin."""
+    if dev.sym is not None:
+        return dev.sym.block()[1] if dev.kind == "blk" else dev.sym.at(_pins(dev, o))[1]
     if dev.kind == "t":
         if o["upright"]:
             return (-20, -20, 10, 20) if o["gate"] == "left" else (-10, -20, 20, 20)
@@ -97,6 +112,14 @@ def label(dev, o):
     for a block (its name is inside the box)."""
     if dev.kind == "blk":
         return None
+    if dev.sym is not None:                     # beside the caller's box, on the side the built-in name stands
+        x0, y0, x1, y1 = body(dev, o)
+        dx, dy, anchor = _label(dev, o)
+        return (x1 + 5, 4, anchor) if anchor == "start" else (x0 - 5, 4, anchor) if anchor == "end" else (0, y1 + 14 if dy > 0 else y0 - 6, anchor)
+    return _label(dev, o)
+
+
+def _label(dev, o):
     if dev.kind == "t":
         if o["upright"]:
             return (15, 4, "start") if o["gate"] == "left" else (-15, 4, "end")
@@ -148,7 +171,8 @@ def stamp(schema, c, placement, bands=None):
             keys = names if d["type"] not in ("npn", "pnp") else {"d": "C", "g": "B", "s": "E"}
             d["terminals"] = {keys[p]: list(at[p]) for p in ("d", "g", "s")}
             if "B" in d["nets"] and d["type"] not in ("npn", "pnp"):
-                d["terminals"]["B"] = [x, y]
+                bp = v.sym.at(_pins(v, o))[2] if v.sym is not None else None
+                d["terminals"]["B"] = [x + bp[0], y + bp[1]] if bp else [x, y]
             g, dr, sr = at["g"], at["d"], at["s"]
             d["gate_side"] = _side(g[0] - (dr[0] + sr[0]) / 2.0, g[1] - (dr[1] + sr[1]) / 2.0)
             d["source_dir"] = _side(sr[0] - dr[0], sr[1] - dr[1])
@@ -157,6 +181,9 @@ def stamp(schema, c, placement, bands=None):
         else:
             ka, kb = list(d["nets"])[:2]
             d["terminals"] = {ka: list(at["a"]), kb: list(at["b"])}
+        if v.sym is not None:                  # the turn that puts the caller's symbol where the pins are
+            d["rotation"], mirror = v.sym.block()[3] if v.kind == "blk" else v.sym.at(_pins(v, o))[3]
+            d["mirror"] = "x" if mirror else "none"
         d["x"], d["y"] = x, y
         d["orient"], d["band"] = dict(o), (bands or {}).get(v.name, 0)
     return schema

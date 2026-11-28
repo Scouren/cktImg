@@ -1,6 +1,6 @@
 """The deck reader. Oracle: hand-written decks whose devices and nets are known."""
 import unittest
-from cktintent.netlist import read_netlist
+from cktimg.netlist import read_netlist
 
 
 class Netlist(unittest.TestCase):

@@ -1,0 +1,156 @@
+"""Which symbol each device is drawn with: the caller's, or this tool's own.
+
+    check(symbols)            raises ValueError for data that is not a symbol set
+    resolve(schema, symbols)  writes `symbol_from` on every device, and `symbol` (the caller's
+                              pins and box, px, canonical frame) where the caller's is used;
+                              -> notes
+
+Per device, in order: `masters[master]`, `classes[class]`, the built-in symbol (a transistor, a
+two-pin part, the op-amp triangle), a generated box. A caller's symbol is used only when it
+fits the device and the grid; when it cannot be, a note says why and the next is tried.
+A two-pin part takes the first two pins as a, b; a transistor finds d, g, s (b) by name
+(`D`/`drain`/`C`..., else the order D G S B); a block finds each of its pins by name, else by
+the order of its ports. Pins named `hidden` are not drawn or wired.
+"""
+import math
+from fractions import Fraction
+from .circuit import MOS, BJT, TWO
+from .custom import leaves
+
+GRID = 10
+CLASS = {"resistor": "res", "capacitor": "cap", "inductor": "ind", "voltage-source": "vsource", "current-source": "isource",
+         "ideal-switch": "switch", "simple-switch": "switch", "closed-switch": "switch", "opamp": "opamp"}
+ROLE = {"d": "d", "drain": "d", "c": "d", "collector": "d", "g": "g", "gate": "g", "base": "g", "s": "s", "source": "s",
+        "e": "s", "emitter": "s", "bulk": "b", "body": "b"}
+
+
+def check(symbols):
+    """Raise ValueError unless `symbols` is {"unit": int > 0, "masters": {name: Symbol}, "classes": {name: Symbol}}
+    with Symbol {"pins": [{"name", "x", "y", "hidden"?}], "box": [x0, y0, x1, y1]}. -> (unit, masters, classes)."""
+    if not isinstance(symbols, dict) or not isinstance(symbols.get("unit"), int) or isinstance(symbols["unit"], bool) or symbols["unit"] <= 0:
+        raise ValueError("symbols: `unit` must be a positive integer, the caller's pin-to-pin length of a two-pin symbol")
+    out = []
+    for table in ("masters", "classes"):
+        t = {} if symbols.get(table) is None else symbols[table]
+        if not isinstance(t, dict):
+            raise ValueError("symbols: `%s` must be a mapping of name to symbol" % table)
+        for name, s in t.items():
+            ok = isinstance(s, dict) and isinstance(s.get("pins"), list) and s["pins"] and isinstance(s.get("box"), (list, tuple)) and len(s["box"]) == 4
+            ok = ok and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in s["box"])
+            ok = ok and all(isinstance(p, dict) and isinstance(p.get("name"), str) and all(isinstance(p.get(k), (int, float)) for k in "xy") for p in s["pins"])
+            if not ok:
+                raise ValueError("symbols: %s %r is not {\"pins\": [{\"name\", \"x\", \"y\"}], \"box\": [x0, y0, x1, y1]}" % (table, name))
+        out.append({str(k).lower(): v for k, v in t.items()})
+    return symbols["unit"], out[0], out[1]
+
+
+def kind_of(t):
+    """The kind a schema device type is drawn as: t, blk or a two-pin kind."""
+    return "t" if t in MOS or t in BJT else TWO.get(t, "blk")
+
+
+def class_of(d):
+    """The class name a device's type has for the caller's `classes`."""
+    t = d["type"]
+    return "block" if t.startswith("hierarchical-symbol") else CLASS.get(t, t)
+
+
+def _px(v, scale):
+    """v in the caller's units as px, or None when it is not on the 10 px grid."""
+    q = Fraction(v).limit_denominator(10 ** 6) * scale
+    return int(q) if q.denominator == 1 and q % GRID == 0 else None
+
+
+def _roles(d, kind, pins):
+    """{role: pin dict} of the symbol for this device, or a reason."""
+    if kind == "t":
+        bjt = d["type"] in BJT
+        found = {}
+        for p in pins:
+            r = ROLE.get(p["name"].lower())
+            r = "g" if bjt and p["name"].lower() == "b" else "b" if r is None and p["name"].lower() == "b" else r
+            if r is not None and r not in found:
+                found[r] = p
+        if not all(r in found for r in "dgs"):
+            found = dict(zip("dgsb", pins))
+            if len(found) < 3:
+                return "needs a pin each for the drain, gate and source"
+        return {r: found[r] for r in "dgs" + ("b" if not bjt and "b" in found else "")}
+    if kind == "blk":
+        low = {p["name"].lower(): p for p in pins}
+        want = [w.lower() for w in d["nets"]]
+        if all(w in low for w in want):
+            return {w: low[w] for w in want}
+        vis = [p for p in pins if not p.get("hidden")]
+        if len(vis) == len(want):
+            return dict(zip(want, vis))
+        return "has no pin named %s" % next(w for w in want if w not in low)
+    vis = [p for p in pins if not p.get("hidden")]
+    return dict(zip("ab", vis)) if len(vis) >= 2 else "needs two pins"
+
+
+def _fit(d, s, scale):
+    """The symbol `s` as {pins, box, b} px for device `d`, or the reason it does not fit."""
+    kind = kind_of(d["type"])
+    roles = _roles(d, kind, s["pins"])
+    if isinstance(roles, str):
+        return roles
+    at = {}
+    for r, p in roles.items():
+        if p.get("hidden") and r != "b":
+            return "pin %s is hidden" % p["name"]
+        x, y = _px(p["x"], scale), _px(p["y"], scale)
+        if x is None or y is None:
+            return "pin %s is off the 10 px grid at unit %s" % (p["name"], 40 / scale)
+        at[r] = (x, y)
+    b = at.pop("b", None) if kind == "t" else None
+    bx = [Fraction(v).limit_denominator(10 ** 6) * scale for v in s["box"]]
+    (xa, xb), (ya, yb) = sorted((bx[0], bx[2])), sorted((bx[1], bx[3]))
+    x0, y0, x1, y1 = math.floor(xa), math.floor(ya), math.ceil(xb), math.ceil(yb)     # whole px, never smaller
+    if x1 <= x0 or y1 <= y0:
+        return "has an empty box"
+    xs, ys = [p[0] for p in at.values()], [p[1] for p in at.values()]
+    inner = [r for r, (x, y) in at.items() if x0 < x < x1 and y0 < y < y1]
+    if inner:
+        return "has pin %s inside its box (a pin lies on the box or outside it)" % roles[inner[0]]["name"]
+    x0, y0, x1, y1 = min([x0] + xs), min([y0] + ys), max([x1] + xs), max([y1] + ys)     # a pin outside grows the box to it
+    centre = (sum(xs) / float(len(xs)), sum(ys) / float(len(ys)))
+    dirs = {r: leaves(x, y, (x0, y0, x1, y1), centre) for r, (x, y) in at.items()}
+    if len({tuple(p) for p in at.values()}) < len(at):
+        return "has two pins on one point"
+    if kind == "t":
+        dd, dg, ds = dirs["d"], dirs["g"], dirs["s"]
+        if dd[0] != -ds[0] or dd[1] != -ds[1] or dg[0] * dd[0] + dg[1] * dd[1] != 0:
+            return "needs the drain and the source on opposite sides and the gate on a third"
+    elif kind != "blk" and (dirs["a"][0] != -dirs["b"][0] or dirs["a"][1] != -dirs["b"][1]):
+        return "needs its two pins on opposite sides"
+    keys = list(d["terminals"])
+    if kind == "t":
+        by = {"C": "d", "B": "g", "E": "s"} if d["type"] in BJT else {"D": "d", "G": "g", "S": "s", "B": "b"}
+        names = {k: roles[by[k]]["name"] for k in keys if by.get(k) in roles}
+    elif kind == "blk":
+        names = {k: roles[k.lower()]["name"] for k in keys}
+    else:
+        names = {keys[0]: roles["a"]["name"], keys[1]: roles["b"]["name"]}
+    return {"pins": {r: list(v) for r, v in at.items()}, "box": [x0, y0, x1, y1], "b": list(b) if b else None, "names": names}
+
+
+def resolve(schema, symbols):
+    """Choose each device's symbol (see the module header). -> notes."""
+    notes = []
+    unit, masters, classes = check(symbols) if symbols else (None, {}, {})
+    scale = Fraction(40, unit) if unit else None
+    schema["symbol_unit"] = unit
+    for d in schema["devices"]:
+        d.pop("symbol", None)
+        d["symbol_from"] = "box" if kind_of(d["type"]) == "blk" and d["type"] != "opamp" else "builtin"
+        for src, table, key in (("master", masters, (d.get("master") or "").lower()), ("class", classes, class_of(d))):
+            if key not in table:
+                continue
+            got = _fit(d, table[key], scale)
+            if isinstance(got, str):
+                notes.append("%s: the symbol for %s %s is not used: it %s" % (d["name"], src, key, got))
+                continue
+            d["symbol"], d["symbol_from"] = got, src
+            break
+    return notes

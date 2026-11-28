@@ -5,15 +5,16 @@ is plain data between stages; no stage calls back into an earlier one.
 
 ## The spine
 
-`cktintent/draw.py` is the whole program, one line per stage:
+`python/draw.py` is the whole program, one line per stage:
 
 | # | stage | reads | writes |
 |---|---|---|---|
-| 1 | `netlist.read_netlist` | deck text | the schema (devices, nets, ports, no geometry), the `*@` statements, notes |
+| 1 | `netlist.read_netlist` | deck text, the caller's `devices` | the schema (devices, nets, ports, no geometry), the `*@` statements, notes |
+| 1b | `resolve.resolve` | the schema, the caller's `symbols` | per device `symbol_from`, and `symbol` (the caller's pins and box, px) where one fits; notes |
 | 2 | `controls.parse` | statement text | `Controls`: roles, stages, matches, flows, the lines it refused |
 | 3 | `circuit.Ckt` | schema | the circuit model: devices, `net_pins`, rails, ports |
 | 4 | `contract.derive` | `Ckt`, `Controls` | `Contract`: the relations the drawing must show, the notes, and the facts a placer needs. `defaults.add` fills in what the tool does where nothing is promised |
-| 5 | `place.place` | `Ckt`, `Contract` | a position and an orientation for every device, the axis groups, the band of the page each device is in |
+| 5 | `place.place` | `Ckt`, `Contract`, `keep.Plan` (a `start`) | a position and an orientation for every device, the axis groups, the band of the page each device is in |
 | 6 | `symbols.stamp` | the placement | the schema's devices get coordinates and pin positions |
 | 7 | `route.route` | schema, `Contract` | wires, rail symbols, ports, names, junction dots, the crossing and corner counts |
 | 8 | `gates.pieces`, `boxes.boxes` | the finished schema | how many wired pieces each net is in; the stages that stand alone, boxed |
@@ -45,7 +46,8 @@ One module writes each table; everything else reads it.
 
 | table | owner |
 |---|---|
-| schema `devices[*].name/type/nets/card`, `ports` | `netlist` |
+| schema `devices[*].name/type/nets/card/master/tags`, `ports` | `netlist` |
+| schema `devices[*].symbol/symbol_from`, `symbol_unit` | `resolve` (the symbol's turns: `custom`) |
 | `Controls` | `controls` |
 | `Contract.relations`, `notes`, `upright`, `flat`, `top`, `bot`, `around`, `axes`, `images` | `contract.derive` |
 | `Contract.cross`, `tails`, `loops`, `joints`, and the stance of string parts | `defaults.add` |
@@ -64,9 +66,10 @@ One module writes each table; everything else reads it.
 Arrows point from a module to what it imports. There is no cycle.
 
 ```
-draw ──> netlist, controls, circuit, contract, place, symbols, route, boxes, gates, judge
+draw ──> netlist, resolve, keep, controls, circuit, contract, place, symbols, route, boxes, gates, judge
 contract ──> view, circuit, defaults          defaults ──> circuit
 place ──> rows, columns, symbols              columns ──> axes, symbols
+symbols ──> custom                            circuit ──> custom      resolve ──> circuit, custom
 route ──> maze, symbols                       boxes ──> gates, symbols
 judge ──> contract, controls, geom, circuit   gates ──> symbols
 render ──> symbols                            report (reads a Result)
@@ -88,6 +91,29 @@ shares only `symbols` (where a pin is, what a symbol covers) with them; `judge` 
 
 No class hierarchy, no plug-in point, no callback: each of these has more than one case
 today and is a function over plain data.
+
+## The caller's symbols
+
+`custom.Sym` holds one caller symbol (pins, box, the direction a wire leaves each pin) and,
+for the orientation the placer chose, the turn that maps the caller's pin directions onto the
+built-in symbol's: `symbols.pins`, `body` and `label` return the caller's pins and box turned
+by it (a `Dev` carries `sym`, read from the schema's `symbol`), so the placer, router, gates
+and renderer all see the same geometry and no stage branches on where a symbol came from.
+Placement asks only for what a bigger symbol needs: `place._pitch` (row pitch grows with the
+tallest symbol) and `place._room` (column room grows with the widest). A built-in symbol is
+unchanged, so a deck with no `devices` and no `symbols` draws byte for byte as before.
+
+### `start`
+
+`keep.plan` reads a previous placement against the deck. Added mode (`place._added`): the kept
+devices go on the `Board` at their old `(x, y, o)` and `_attach` places only the new two-pin
+parts and blocks; no rows, columns or axis groups run. Reseeded mode: the whole placement runs,
+and `orient_gates`' answer is replaced by the start's gate side for each kept upright
+transistor. `draw` retries in reseeded mode when the added drawing is illegal. What is not
+built: keeping positions across a new or removed transistor. That needs `assign_rows` and
+`assign_columns` to take fixed `(x, y, o)` (the column pass is one left-to-right sweep with no
+place for a position decided elsewhere; a group about an axis holding a fixed device would use
+its x or be refused with the move said), about 150 to 250 lines.
 
 ## Three changes, and what each would touch
 

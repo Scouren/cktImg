@@ -1,7 +1,7 @@
 """Corpus loading and stand-in statements, for the sweep only (`tools/corpus.py`).
 The corpus is untrusted third-party data: run with `python3 -I`, pass its path as an argument."""
 import collections, glob, hashlib, json, os, re
-from cktintent.circuit import Ckt, BLOCK_OUT, diode_connected
+from cktimg.circuit import Ckt, BLOCK_OUT, diode_connected
 
 SOURCES = ["analoggenie", "amsnet", "analogretriever", "circuitthink"]
 

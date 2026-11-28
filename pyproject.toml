@@ -1,0 +1,14 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cktimg"
+version = "0.1.0"
+description = "cktImg: draw a SPICE netlist as a schematic from what you say the circuit is"
+requires-python = ">=3.10"
+dependencies = []
+
+[tool.setuptools]
+packages = ["cktimg"]
+package-dir = { cktimg = "python" }

@@ -15,10 +15,10 @@ circuits drawn: crashes, illegal drawings (by gate), relations shown, terminals 
 name for want of a path, and wire crossings and corners beside the person's.
 """
 import collections, os, sys, time, traceback
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import _src  # noqa: E402,F401  (cktimg from ../python)
 from corpus_lib import load_all, find_structs, signal_depth, pct
-from cktintent import draw, render_svg, judge
+from cktimg import draw, render_svg, judge
 
 
 def human_crossings(c):

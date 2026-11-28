@@ -5,7 +5,7 @@ symbol overlap, no wire in a symbol), which share no code with the placer or the
 byte equality of two runs; and a metamorphic relation: renaming a net changes no position.
 """
 import glob, os, re, unittest
-from cktintent import draw, render_svg
+from cktimg import draw, render_svg
 
 DECKS = sorted(glob.glob(os.path.join(os.path.dirname(__file__), "decks", "*.sp")))
 

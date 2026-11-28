@@ -8,7 +8,8 @@ statements for `controls.parse`; they come back as text, in deck order.
 
 Read: `R C L D V I E F G H B S M Q J X` cards, `.subckt/.ends`, `.model`, `+` continuation,
 `*` and `;` comments. The circuit drawn is the top level when it holds a device card, else
-the last `.subckt`. An `X` instance is one block; its pins take the child cell's port names.
+the last `.subckt`. An `X` instance of a master the caller's `devices` knows as a primitive is
+that device; any other is one block; its pins take the child cell's port names.
 Anything else is skipped and reported in `notes`. Net names fold to lower case.
 """
 import re
@@ -23,6 +24,14 @@ TWO_PIN = {
 P_TYPES = ("pmos", "pnp", "pjf", "pfet")
 AMP_IN = re.compile(r"^(v?in[+\-pn]?|v?i[pn]|inp|inn|in_[pn]|vp|vn|\+|-)$")
 AMP_OUT = re.compile(r"^(v?o(ut)?[+\-pn]?)$")
+# what a caller's device knowledge (`devices=`, see `_mapped`) can make of an X instance
+TYPE_OF_CLS = {"nmos": "nmos", "pmos": "pmos", "npn": "npn", "pnp": "pnp", "njfet": "njfet", "pjfet": "pjfet",
+               "nmes": "njfet", "pmes": "pjfet", "diode": "diode", "res": "resistor", "cap": "capacitor", "ind": "inductor"}
+BY_POLARITY = {"mos": ("nmos", "pmos"), "bjt": ("npn", "pnp"), "jfet": ("njfet", "pjfet"), "mesfet": ("njfet", "pjfet")}
+ROLE_PIN = {"mos": {"drain": "D", "gate": "G", "source": "S", "bulk": "B"}, "jfet": {"drain": "D", "gate": "G", "source": "S"},
+            "bjt": {"collector": "C", "base": "B", "emitter": "E"}, "diode": {"anode": "A", "cathode": "K"}}
+FAMILY = {"nmos": "mos", "pmos": "mos", "njfet": "jfet", "pjfet": "jfet", "npn": "bjt", "pnp": "bjt", "diode": "diode"}
+NEEDED = {"mos": "DGS", "jfet": "DGS", "bjt": "CBE", "diode": "AK"}
 RAIL = re.compile(r"^(vdd|vcc|avdd|dvdd|vss|gnd|vee|0|agnd|dgnd)")
 
 
@@ -49,12 +58,41 @@ def _polarity(model, models):
     return "p" if name.startswith("p") or "pch" in name or "pmos" in name or "pfet" in name or "pnp" in name else "n"
 
 
-def _device(tokens, models, cells, notes):
-    """One card -> a schema device, or None when the card is not a device."""
+def _mapped(info):
+    """(schema type, pins, node index of each pin) for a caller's device `info` (cls, polarity,
+    terminals, roles), or None when it is not a device this tool can draw as a primitive. The
+    pins are found by role, never by the order the terminals come in."""
+    cls = info.cls
+    if cls in BY_POLARITY:
+        cls = BY_POLARITY[cls][info.polarity == "p"] if info.polarity in ("n", "p") else None
+    typ = TYPE_OF_CLS.get(cls)
+    if typ in ("resistor", "capacitor", "inductor"):
+        return (typ, ("1", "2"), [0, 1]) if len(info.terminals) >= 2 else None
+    if typ is None:
+        return None
+    want = ROLE_PIN[FAMILY[typ]]
+    at = {want[r]: i for i, r in enumerate(info.roles) if r in want}
+    pins = tuple(p for p in want.values() if p in at)
+    if not all(p in pins for p in NEEDED[FAMILY[typ]]):
+        return None
+    return typ, pins, [at[p] for p in pins]
+
+
+def _device(tokens, models, cells, notes, devices=None):
+    """One card -> a schema device, or None when the card is not a device. `devices` maps a
+    master (a model or cell name, lower case) to what the caller knows of it."""
     name, letter = tokens[0], tokens[0][0].upper()
     args = [t for t in tokens[1:] if "=" not in t]
     dev = {"name": name, "card": name.lower(), "x": 0, "y": 0, "rotation": 0, "mirror": "none",
-           "gate_side": None, "source_dir": None}
+           "gate_side": None, "source_dir": None, "master": None, "tags": []}
+    devices = devices or {}
+
+    def known(master):
+        """Note the master and take its tags from the caller's knowledge; -> that knowledge or None."""
+        dev["master"] = master
+        info = devices.get(master)
+        dev["tags"] = sorted(info.tags) if info is not None else []
+        return info
 
     def finish(kind, pins, nodes):
         dev["type"] = kind
@@ -74,22 +112,32 @@ def _device(tokens, models, cells, notes):
         if len(args) < 5:
             notes.append("skipped `%s`: a MOS card is `M d g s b model`" % " ".join(tokens))
             return None
-        return finish("pmos" if _polarity(args[4], models) == "p" else "nmos", ("D", "G", "S", "B"), args[:4])
+        info = known(args[4].lower())
+        pol = info.polarity if info is not None and info.polarity in ("n", "p") else _polarity(args[4], models)
+        return finish("pmos" if pol == "p" else "nmos", ("D", "G", "S", "B"), args[:4])
     if letter == "J":
         if len(args) < 4:
             notes.append("skipped `%s`: a JFET card is `J d g s model`" % " ".join(tokens))
             return None
+        known(args[3].lower())
         return finish("pjfet" if _polarity(args[3], models) == "p" else "njfet", ("D", "G", "S"), args[:3])
     if letter == "Q":
         if len(args) < 4:
             notes.append("skipped `%s`: a BJT card is `Q c b e model`" % " ".join(tokens))
             return None
+        known(args[-1].lower())
         return finish("pnp" if _polarity(args[-1], models) == "p" else "npn", ("C", "B", "E"), args[:3])
     if letter == "X":
         if len(args) < 2:
             notes.append("skipped `%s`: an instance needs nodes and a cell name" % " ".join(tokens))
             return None
         nodes, cell = args[:-1], args[-1].lower()
+        info = known(cell)
+        how = _mapped(info) if info is not None else None
+        if how is not None and len(nodes) >= len(info.terminals):
+            return finish(how[0], how[1], [nodes[i] for i in how[2]])
+        if how is not None:
+            notes.append("`%s`: %d nodes for the %d terminals of %s; drawn as a block" % (name, len(nodes), len(info.terminals), cell))
         ports = cells.get(cell)
         if ports is None or len(ports) != len(nodes):
             if ports is not None:
@@ -107,8 +155,12 @@ def _device(tokens, models, cells, notes):
     return None
 
 
-def read_netlist(text, name="circuit"):
-    """-> (schema, statements, notes). See the module header for what is read."""
+def read_netlist(text, name="circuit", devices=None):
+    """-> (schema, statements, notes). See the module header for what is read. `devices`: {master:
+    object with cls, polarity, terminals, roles, tags}: an X instance of such a master with a
+    primitive class (nmos, pmos, npn, pnp, njfet, pjfet, diode, res, cap, ind) is that device,
+    its pins found by role."""
+    known = {k.lower(): v for k, v in (devices or {}).items()}
     assert isinstance(text, str)
     models, cells, statements, notes = {}, {}, [], []
     top_cards, cell_cards, order, cur = [], {}, [], None
@@ -154,16 +206,16 @@ def read_netlist(text, name="circuit"):
         cards, ports, title = cell_cards[order[-1]], cells[order[-1]], order[-1]
     else:
         cards, ports, title = [], [], name
-    devices, seen = [], set()
+    found, seen = [], set()
     for t in cards:
-        d = _device(t, models, cells, notes)
+        d = _device(t, models, cells, notes, known)
         if d is None:
             continue
         if d["card"] in seen:
             notes.append("skipped `%s`: a second device named %s" % (" ".join(t), d["name"]))
             continue
         seen.add(d["card"])
-        devices.append(d)
-    schema = {"id": title, "title": title, "unit": 40.0, "devices": devices, "markers": [], "wires": [],
+        found.append(d)
+    schema = {"id": title, "title": title, "unit": 40.0, "devices": found, "markers": [], "wires": [],
               "junctions": [], "labels": [], "net_pieces": {}, "ports": [p.lower() for p in ports]}
     return schema, "\n".join(statements), notes
