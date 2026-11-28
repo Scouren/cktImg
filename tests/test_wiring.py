@@ -6,7 +6,7 @@ back from the finished geometry by `gates.pieces`, which shares no code with the
 Every drawing here must also pass the LVS gate: pieces joined by name are still one net.
 """
 import os, unittest
-from cktintent import draw
+from cktimg import draw
 
 RAILS = """* %d resistors from one supply to ground
 .subckt bank vdd gnd

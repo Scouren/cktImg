@@ -7,6 +7,7 @@ Structure comes from connectivity only; geometry is measured, never used to deci
 device is.
 """
 import collections, re
+from .custom import Sym
 
 MOS = {"nmos": "n", "pmos": "p", "depletion-nmos": "n", "depletion-pmos": "p", "njfet": "n", "pjfet": "p"}
 BJT = {"npn": "n", "pnp": "p"}
@@ -28,7 +29,7 @@ class Dev:
     a two-pin part, the lower-cased pin names for a block. x, y, pins are in symbol units;
     vertical says the channel or the part runs up and down (None: not drawn yet)."""
     __slots__ = ("name", "type", "card", "kind", "pol", "x", "y", "pins", "nets", "gate_side", "source_dir",
-                 "rot", "mir", "vertical")
+                 "rot", "mir", "vertical", "sym")
 
     def pin(self, p):
         """Where pin `p` is drawn, or None."""
@@ -57,6 +58,7 @@ class Ckt:
             v.name, v.type, v.card = d["name"], d["type"], (d.get("card") or d["name"]).lower()
             t = d["type"]
             v.pol = None
+            v.sym = Sym(d["symbol"]) if d.get("symbol") else None     # the caller's own symbol, if one was used
             raw_p = {k: (p[0] / u, p[1] / u) for k, p in d["terminals"].items()}
             raw_n = dict(d["nets"])
             if t in MOS or t in BJT:

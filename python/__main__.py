@@ -1,4 +1,4 @@
-"""usage: python3 -m cktintent deck.sp [statements.ctl] [-o out.svg] [--json out.json] [-q]
+"""usage: python3 -m cktimg deck.sp [statements.ctl] [-o out.svg] [--json out.json] [-q]
 
 Draws the deck. Statements come from `*@` lines in the deck and from the optional file.
 Prints the read-back. Exit status: 0 legal drawing, 1 the drawing breaks a gate, 2 bad input."""
@@ -32,7 +32,7 @@ def main(argv):
                 texts.append(f.read())
         r = draw(texts[0], texts[1] if len(texts) == 2 else "")
     except (OSError, ValueError) as e:
-        print("cktintent: %s" % e, file=sys.stderr)
+        print("cktimg: %s" % e, file=sys.stderr)
         return 2
     try:
         if out:
@@ -42,7 +42,7 @@ def main(argv):
             with open(js, "w") as f:
                 json.dump(r.schema, f, indent=1)
     except OSError as e:
-        print("cktintent: %s" % e, file=sys.stderr)
+        print("cktimg: %s" % e, file=sys.stderr)
         return 2
     if not quiet:
         sys.stdout.write(read_back(r))

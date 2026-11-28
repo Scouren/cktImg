@@ -5,7 +5,7 @@ cross-coupled pair swaps its two gate wires as an X; a latch is symmetric about 
 is checked on the drawing itself, never on what the placer meant to do.
 """
 import os, unittest
-from cktintent import draw
+from cktimg import draw
 
 
 HALVES = """* two half cells that are copies of each other

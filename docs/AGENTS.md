@@ -1,7 +1,7 @@
 # AGENTS.md
 
-cktintent: a SPICE deck and four kinds of statement in, a judged schematic out. Python 3,
-standard library only. `README.md` is the overview, `ARCHITECTURE.md` the pipeline and who
+cktImg: a SPICE deck and four kinds of statement in, a judged schematic out. Python 3,
+standard library only. [`README.md`](../README.md) is the overview, `ARCHITECTURE.md` the pipeline and who
 owns which table, `TESTING.md` the oracle for each bug class, `CONTROLS.md` the manual an
 agent draws from.
 

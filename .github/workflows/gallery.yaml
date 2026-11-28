@@ -1,0 +1,27 @@
+# Redraw docs/gallery from tests/decks when the tool changes, and commit it if any drawing moved.
+name: gallery
+
+on:
+  push:
+    branches: [main]
+    paths: ["python/**", "tests/decks/**", "tools/gallery.py"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  gallery:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: python tools/gallery.py
+      - run: |
+          git diff --quiet docs/gallery && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Redraw docs/gallery"
+          git push

@@ -11,6 +11,7 @@ import collections
 from .rows import assign_rows
 from .columns import assign_columns
 from . import symbols
+from .keep import Cannot
 
 ROW = 80           # px between two rows
 NEAR = 20          # px of wire between an attached part and the pin it serves
@@ -343,9 +344,15 @@ def _hang(c, k, board, X, bands, gates_only):
         if not levels:
             continue
         to = min(levels, key=lambda level: (abs(level - at), level))
-        if to != at and (abs(to - at) <= ROW or not gates_only):
+        if to != at and (abs(to - at) <= _pitch(c) or not gates_only):
             board.lift(v)
             board.add(v, x, y + to - at if board.free(v, x, y + to - at, o) else y, o)
+
+
+def _pitch(c):
+    """px between two rows: ROW, more when a caller's symbol is taller than 40 px (or wider, when it stands on its side)."""
+    big = max([max(v.sym.box[2] - v.sym.box[0], v.sym.box[3] - v.sym.box[1]) for v in c.devs if v.sym is not None and v.kind != "blk"], default=0)
+    return max(ROW, -(-(big + 40) // 20) * 20)
 
 
 def _row_y(k, rows, height):
@@ -358,7 +365,7 @@ def _row_y(k, rows, height):
     for r in range(height):
         y += extra[r]
         ys.append(y)
-        y += ROW
+        y += _pitch(k.view.c)
     return ys
 
 
@@ -407,12 +414,31 @@ def _room(c, k, gate):
         px = -(-px // 10) * 10
         if px > 0:
             out[name] = (px, 0) if gate[name] == "left" else (0, px)
-    return out
+    for v in c.devs:                                  # a caller's symbol wider than the built-in 40 px asks for the difference both sides
+        if v.sym is not None and v.kind != "blk":
+            more = -(-max(0, max(-v.sym.box[0], v.sym.box[2], -v.sym.box[1], v.sym.box[3]) - 20) // 10) * 10
+            out[v.name] = tuple(max(a, more) for a in out.get(v.name, (0, 0)))
+    return {n: px for n, px in out.items() if px != (0, 0)}
 
 
-def place(c, k):
+def _added(c, k, plan):
+    """`start`, mode added (see `keep`): the kept devices where they stood, the new parts attached to them."""
+    board = Board(c, k)
+    for name, (x, y, o, band) in plan.kept.items():
+        board.add(c.by[name], x, y, o)
+    _attach(c, k, board)
+    if any(x + symbols.body(c.by[n], o)[0] < 40 or y + symbols.body(c.by[n], o)[1] < 40 for n, (x, y, o) in board.at.items()):
+        raise Cannot("a new part stands left of or above the kept devices")     # the page's margin is 80 px; shifting would move them
+    return dict(board.at), [], [], {n: plan.kept[n][3] if n in plan.kept else 0 for n in board.at}
+
+
+def place(c, k, plan=None):
     """-> (placement {name: (x, y, o)}, axis groups, notes, {name: band}). See the module
-    header. A drawing much wider than it is tall is folded into bands, like lines of text."""
+    header. A drawing much wider than it is tall is folded into bands, like lines of text.
+    `plan` (`keep.Plan`): mode added keeps the devices of the start where they were and attaches
+    the new ones; mode reseeded places everything but gives each kept transistor its gate side."""
+    if plan is not None and plan.mode == "added":
+        return _added(c, k, plan)
     rows, height, notes = assign_rows(c, k)
     row_y = _row_y(k, rows, height)
     pitch = (row_y[-1] if row_y else 0) + GAP          # from one band of the page to the next
@@ -420,6 +446,9 @@ def place(c, k):
     X, groups = {n: x for n, x in lay.x.items() if n in k.upright}, lay.groups
     notes += lay.notes
     gate = orient_gates(c, k, X, groups, rows)
+    for name, (x, y, o, band) in (plan.kept if plan is not None and plan.mode == "reseeded" else {}).items():
+        if name in gate and o.get("upright") and o.get("gate") in ("left", "right"):
+            gate[name] = o["gate"]
     room = _room(c, k, gate)
     if room:                                          # the same order, wider where something needs it
         lay = assign_columns(c, k, room, pitch)
@@ -443,7 +472,7 @@ def place(c, k):
         spans[(lay.band[v.name], X[v.name])].append(board.at[v.name][1])
     _hang(c, k, board, X, lay.band, True)
     for (band, x), ys in spans.items():                       # the wire of a column: nothing may be laid across it
-        if max(ys) - min(ys) > ROW:
+        if max(ys) - min(ys) > _pitch(c):
             board.keep_out((x - 5, min(ys), x + 5, max(ys)))
     for a, b in k.cross:                              # where an X will be drawn: keep parts out of it
         if a in X and b in X and board.at[a][1] == board.at[b][1]:
@@ -458,7 +487,7 @@ def place(c, k):
     bands = {n: board.band(y) for n, (x, y, o) in placement.items()}
     x0 = min(x + symbols.body(c.by[n], o)[0] for n, (x, y, o) in placement.items())
     y0 = min(y + symbols.body(c.by[n], o)[1] for n, (x, y, o) in placement.items())
-    dx, dy = 80 - x0, 80 - y0
+    dx, dy = -(-(80 - x0) // 10) * 10, -(-(80 - y0) // 10) * 10      # on the grid, whatever a caller's box edge is
     placement = {n: (x + dx, y + dy, o) for n, (x, y, o) in placement.items()}
     for g in groups:
         g["axis"] += dx

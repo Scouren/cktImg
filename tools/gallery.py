@@ -9,8 +9,9 @@ the gates and the contract do that. After a change you mean, run this and commit
 """
 import glob, os, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, ROOT)
-from cktintent import draw, render_svg
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+import _src  # noqa: E402,F401  (cktimg from ../python)
+from cktimg import draw, render_svg
 
 
 def drawings():

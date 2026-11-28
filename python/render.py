@@ -5,10 +5,11 @@
 Draws what the schema holds and decides nothing: device symbols at their pins, wires,
 junction dots, rail symbols, ports and names. A symbol is a list of strokes in its own
 frame: ("L", x0, y0, x1, y1), ("C", cx, cy, r, filled), ("P", [points], closed, filled),
-("T", x, y, text, anchor).
+("T", x, y, text, anchor); "t" a small pin name, "b" a small badge.
 """
 from . import symbols
 
+BADGES = ("rvt", "lvt", "hvt", "slvt", "sram", "thick_ox", "finfet")     # the tags that get a badge
 STROKE = 'stroke="#111" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"'
 
 
@@ -34,6 +35,26 @@ def _transistor(v, o):
     if o["gate"] == "down":
         s = _map(s, lambda x, y: (x, -y))
     return s + [_label(v, o)]
+
+
+def _custom(v, o):
+    """The caller's symbol is pins and a box, nothing more: the box, a stub from a pin that lies
+    outside it, the name, and the name of each pin of a block or a transistor."""
+    x0, y0, x1, y1 = symbols.body(v, o)
+    s = [("P", [(x0, y0), (x1, y0), (x1, y1), (x0, y1)], True, False)]
+    for p, (x, y, ex, ey) in symbols.pins(v, o).items():
+        s.append(("L", x, y, min(max(x, x0), x1), min(max(y, y0), y1)))
+        if v.kind == "blk" or v.kind == "t":
+            s.append(("t", x - ex * 4, y + 3 - ey * 5, p, "middle" if ey else "start" if ex < 0 else "end"))
+    return s + ([("T", (x0 + x1) / 2.0, (y0 + y1) / 2.0 + 4, v.name, "middle")] if v.kind == "blk" else [_label(v, o)])
+
+
+def _badge(v, o, tags):
+    """The text badge for the vocabulary tags of a device, near its name."""
+    at = symbols.label(v, o)
+    x0, y0 = symbols.body(v, o)[:2]
+    dx, dy, anchor = at if at else (x0 + 3, y0 + 1, "start")
+    return ("b", dx, dy + 9, " ".join(tags), anchor)
 
 
 def _label(v, o):
@@ -118,8 +139,9 @@ def _emit(shape, x, y, out):
             out.append('<%s points="%s"%s/>' % ("polygon" if s[2] else "polyline", pts, ' fill="#111"' if s[3] else ""))
         else:
             size = 11 if s[0] == "T" else 8
+            extra = ' font-style="italic"' if s[0] == "T" else ' class="badge" fill-opacity="0.7"' if s[0] == "b" else ""
             out.append('<text x="%g" y="%g" text-anchor="%s" font-size="%d" stroke="none" fill="#111" font-family="Helvetica,Arial,sans-serif"%s>%s</text>'
-                       % (x + s[1], y + s[2], s[4], size, ' font-style="italic"' if s[0] == "T" else "", _esc(s[3])))
+                       % (x + s[1], y + s[2], s[4], size, extra, _esc(s[3])))
 
 
 def _esc(text):
@@ -145,8 +167,12 @@ def _name(name, x, y, side, out):
         _emit([("T", 0, -7 if ey < 0 else 16, name, "middle")], x, y, out)
 
 
-def render_svg(schema, c):
-    """-> the drawing as an SVG document."""
+def render_svg(schema, c=None):
+    """-> the drawing as an SVG document. `c`, the `Ckt` of the schema, is read from it when not given
+    (the schema `place` returns is all a caller keeps)."""
+    if c is None:
+        from .circuit import Ckt
+        c = Ckt(schema)
     body, xs, ys = [], [], []
     for b in schema.get("boxes", ()):                 # a stage that stands alone, in its labelled box
         x0, y0, x1, y1 = b["box"]
@@ -159,7 +185,10 @@ def render_svg(schema, c):
             body.append('<line x1="%g" y1="%g" x2="%g" y2="%g"/>' % (x0, y0, x1, y1))
     for d, v in zip(schema["devices"], c.devs):
         o = d["orient"]
-        shape = _transistor(v, o) if v.kind == "t" else _block(v, o) if v.kind == "blk" else _two_pin(v, o)
+        shape = _custom(v, o) if v.sym is not None else _transistor(v, o) if v.kind == "t" else _block(v, o) if v.kind == "blk" else _two_pin(v, o)
+        tags = [t for t in d.get("tags", ()) if t in BADGES]
+        if tags:
+            shape = shape + [_badge(v, o, tags)]
         _emit(shape, d["x"], d["y"], body)
     for x, y in schema["junctions"]:
         body.append('<circle cx="%g" cy="%g" r="2.6" fill="#111"/>' % (x, y))

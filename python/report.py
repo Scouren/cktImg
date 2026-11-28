@@ -10,6 +10,11 @@ def read_back(result):
     out.append("%d devices, %d statement lines" % (len(result.schema["devices"]), len(lines)))
     for n in result.notes:
         out.append("  note      %s" % n)
+    st = result.start
+    if st["mode"] == "added":
+        out.append("  start:    kept the devices that were there where they stood; added %s" % (" ".join(st["added"]) or "nothing"))
+    elif st["mode"] == "reseeded":
+        out.append("  start:    drawn afresh with the gate sides kept (%s); moved: %s" % (st["reason"], " ".join(st["moved"]) or "none"))
     for n, role in sorted(result.contract.view.k.roles.items()):
         if n in result.circuit.net_pins:                  # a role for a net the deck does not have is a note above
             out.append("  N    net %s is %s" % (n, "a bias line" if role == "bias" else "a " + role))
