@@ -16,6 +16,21 @@ BEND, CROSS, LIMIT = 6, 12, 40000
 MANY = 8           # terminals: up to this many are joined cheapest first, more in page order
 
 
+def _turns(last):
+    """{(sign of dx, sign of dy, heading): the fewest turns left} when the wire must arrive heading `last`
+    (None: any heading): the headings still needed, less the one it has; a reversal takes two."""
+    out = {}
+    for sx in (-1, 0, 1):
+        for sy in (-1, 0, 1):
+            for d in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                need = {d} | ({last} if last else set()) | ({(sx, 0)} if sx else set()) | ({(0, sy)} if sy else set())
+                out[sx, sy, d] = BEND * max(len(need) - 1, 2 if (-d[0], -d[1]) in need else 0)
+    return out
+
+
+_TURNS = {last: _turns(last) for last in (None, (1, 0), (-1, 0), (0, 1), (0, -1))}
+
+
 class Maze:
     """One routing grid. Register what stands on it (`block`, `text`, `pin`), then wire nets
     one at a time (`connect`, or `lay` for a wire drawn by rule) and read the result back.
@@ -80,50 +95,46 @@ class Maze:
         return cell not in self.blocked and self.h.get(cell, net) == net and self.v.get(cell, net) == net
 
     # ---------------------------------------------------------------- one connection
-    def _enter(self, net, cell, d):
-        """Cost of stepping into `cell` along d for `net`, or None when it may not."""
-        if not (self.lo[0] <= cell[0] <= self.hi[0] and self.lo[1] <= cell[1] <= self.hi[1]):
-            return None
-        p = self.pins.get(cell)
-        if p is not None:
-            return 1 if p[0] == net and (-d[0], -d[1]) == p[1] else None
-        if cell in self.blocked:
-            return None
-        along, across = (self.h, self.v) if d[0] else (self.v, self.h)
-        if along.get(cell, net) != net:
-            return None
-        if across.get(cell, net) != net:
-            return None if cell in self.node else 1 + CROSS
-        if self.node.get(cell, net) != net:
-            return None
-        return 1 + self.dear.get(cell, 0)
-
-    def _crossing(self, net, cell, d):
-        across = self.v if d[0] else self.h
-        return across.get(cell, net) != net
-
     def _path(self, net, start, targets):
-        """Cheapest legal path from pin cell `start` to any cell of `targets`: (cost, path), or None."""
+        """Cheapest legal path from pin cell `start` to any cell of `targets`: (cost, path), or None.
+        A* over (cell, heading); the hot spot of a redraw, so the step rules are written out here.
+        A step costs 1, plus the cell's `dear`, or CROSS through another net's wire; it is refused by
+        a blocked cell, another net's pin (or this net's from the wrong side), another net's wire
+        running along it, and another net's node. The guess is the distance left plus BEND for each
+        turn the heading still has to make; among equal guesses the deeper state goes first."""
         s_net, e = self.pins[start]
-        tx = [t for t in targets]
-        if not tx:
+        if not targets:
             return None
-        cx = sum(t[0] for t in tx) / float(len(tx))
-        cy = sum(t[1] for t in tx) / float(len(tx))
-        spread = max(abs(t[0] - cx) + abs(t[1] - cy) for t in tx)
+        pins, blocked, hor, ver, node, dear = self.pins, self.blocked, self.h, self.v, self.node, self.dear
+        lo0, lo1, hi0, hi1 = self.lo[0], self.lo[1], self.hi[0], self.hi[1]
+        if len(targets) == 1:                      # one pin: its distance, and the turns to leave `d` for it
+            (tx, ty), = targets
+            last = pins.get((tx, ty))
+            turns = _TURNS[(-last[1][0], -last[1][1]) if last else None]
 
-        def guess(cell):
-            return max(0.0, abs(cell[0] - cx) + abs(cell[1] - cy) - spread)
+            def guess(x, y, d):
+                dx, dy = tx - x, ty - y
+                if not (dx or dy):
+                    return 0
+                return abs(dx) + abs(dy) + turns[(dx > 0) - (dx < 0), (dy > 0) - (dy < 0), d]
+        else:                                      # a piece: the distance to its box
+            x0, x1 = min(t[0] for t in targets), max(t[0] for t in targets)
+            y0, y1 = min(t[1] for t in targets), max(t[1] for t in targets)
+
+            def guess(x, y, d):
+                return max(x0 - x, x - x1, 0) + max(y0 - y, y - y1, 0)
         best = {(start, e): 0}
-        heap = [(guess(start), 0, start, e, None)]
+        heap = [(guess(start[0], start[1], e), 0, 0, start, e)]
         came = {}
         seen = 0
         while heap and seen < LIMIT:
-            f, g, cell, d, prev = heapq.heappop(heap)
+            f, _, g, cell, d = heapq.heappop(heap)
             if best.get((cell, d), 1e18) < g:
                 continue
             seen += 1
-            if cell in targets and cell != start and not self._crossing(net, cell, d):
+            across = ver if d[0] else hor
+            crossing = across.get(cell, net) != net
+            if cell in targets and cell != start and not crossing:
                 path = [cell]
                 key = (cell, d)
                 while key in came:
@@ -132,20 +143,40 @@ class Maze:
                 return g, path[::-1]
             if cell == start:
                 moves = [e]
-            elif self._crossing(net, cell, d):
+            elif crossing:
                 moves = [d]                        # straight through another net's wire
             else:
                 moves = [d, (d[1], d[0]), (-d[1], -d[0])]
             for m in moves:
-                nxt = (cell[0] + m[0], cell[1] + m[1])
-                step = self._enter(net, nxt, m)
-                if step is None:
+                m0, m1 = m
+                nx, ny = cell[0] + m0, cell[1] + m1
+                if not (lo0 <= nx <= hi0 and lo1 <= ny <= hi1):
                     continue
+                nxt = (nx, ny)
+                p = pins.get(nxt)
+                if p is not None:
+                    if p[0] != net or p[1] != (-m0, -m1):
+                        continue
+                    step = 1
+                elif nxt in blocked:
+                    continue
+                else:
+                    along, over = (hor, ver) if m0 else (ver, hor)
+                    if along.get(nxt, net) != net:
+                        continue
+                    if over.get(nxt, net) != net:
+                        if nxt in node:
+                            continue
+                        step = 1 + CROSS
+                    elif node.get(nxt, net) != net:
+                        continue
+                    else:
+                        step = 1 + dear.get(nxt, 0)
                 ng = g + step + (BEND if m != d else 0)
                 if ng < best.get((nxt, m), 1e18):
                     best[(nxt, m)] = ng
                     came[(nxt, m)] = (cell, d)
-                    heapq.heappush(heap, (ng + guess(nxt), ng, nxt, m, cell))
+                    heapq.heappush(heap, (ng + guess(nx, ny, m), -ng, ng, nxt, m))
         return None
 
     def _commit(self, net, path):
@@ -215,6 +246,8 @@ class Maze:
                         if best is None or found[0] < best[0]:
                             best = (found[0], found[1], cell, g)
                         break
+                if best is not None and not groups and len(todo) == 2:
+                    break                          # two lone pins: the walk from the other is this one reversed, as dear
             if best is None:                       # nothing left reaches anything: the next stands alone
                 groups.append({todo.pop(0)})
                 continue
