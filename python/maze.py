@@ -13,6 +13,7 @@ import heapq
 
 CELL = 10
 BEND, CROSS, LIMIT = 6, 12, 40000
+CHECK = 2000       # expansions after which a search first asks whether its target can be reached at all
 MANY = 8           # terminals: up to this many are joined cheapest first, more in page order
 
 
@@ -47,6 +48,7 @@ class Maze:
         self.tree = {}             # net -> set of cells a wire of the net already reaches
         self.links = {}            # net -> [(cell, cell)] joined by a wire drawn outside the grid (a slanted one)
         self.lo, self.hi = [0, 0], [0, 0]
+        self.spent = 0             # search states expanded so far, for tests and tuning
 
     # ---------------------------------------------------------------- building
     def _grow(self, i, j):
@@ -132,6 +134,8 @@ class Maze:
             if best.get((cell, d), 1e18) < g:
                 continue
             seen += 1
+            if seen == CHECK and not self._reaches(net, start, e, targets):
+                break                              # walled in: the search would only empty its side of the wall
             across = ver if d[0] else hor
             crossing = across.get(cell, net) != net
             if cell in targets and cell != start and not crossing:
@@ -140,6 +144,7 @@ class Maze:
                 while key in came:
                     key = came[key]
                     path.append(key[0])
+                self.spent += seen
                 return g, path[::-1]
             if cell == start:
                 moves = [e]
@@ -177,7 +182,32 @@ class Maze:
                     best[(nxt, m)] = ng
                     came[(nxt, m)] = (cell, d)
                     heapq.heappush(heap, (ng + guess(nx, ny, m), -ng, ng, nxt, m))
+        self.spent += seen
         return None
+
+    def _reaches(self, net, start, e, targets):
+        """False only when no cell of `targets` can be reached from `start` leaving along `e`, ignoring
+        costs, turns and crossings: a cell passes when it is inside the grid, not blocked, and a pin of
+        `net` or a cell no other net's wire runs through both ways. Every step `_path` may take passes,
+        so False means `_path` would find nothing."""
+        pins, blocked, hor, ver = self.pins, self.blocked, self.h, self.v
+        lo0, lo1, hi0, hi1 = self.lo[0], self.lo[1], self.hi[0], self.hi[1]
+        todo, seen = [(start[0] + e[0], start[1] + e[1])], {start}
+        while todo:
+            cell = todo.pop()
+            if cell in seen or not (lo0 <= cell[0] <= hi0 and lo1 <= cell[1] <= hi1):
+                continue
+            seen.add(cell)
+            p = pins.get(cell)
+            if p is not None:
+                if p[0] != net:
+                    continue
+            elif cell in blocked or (hor.get(cell, net) != net and ver.get(cell, net) != net):
+                continue
+            if cell in targets:
+                return True
+            todo += [(cell[0] + 1, cell[1]), (cell[0] - 1, cell[1]), (cell[0], cell[1] + 1), (cell[0], cell[1] - 1)]
+        return False
 
     def _commit(self, net, path):
         edges = self.edges.setdefault(net, set())
