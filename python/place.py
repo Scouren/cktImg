@@ -107,8 +107,10 @@ class Board:
         return not any(x0 < bx1 and bx0 < x1 and y0 < by1 and by0 < y1 for bx0, by0, bx1, by1 in self.boxes)
 
     def settle(self, v, x, y, o, step):
-        """Place v at (x, y), moved along `step` until it is clear of everything placed."""
+        """Place v at (x, y), moved along `step` until it is clear of everything placed. The place
+        is first put on the 10 px grid: a caller's box edge need not be on it."""
         assert step != (0, 0)
+        x, y = int(round(x / 10.0)) * 10, int(round(y / 10.0)) * 10
         for _ in range(400):
             if self.free(v, x, y, o):
                 break

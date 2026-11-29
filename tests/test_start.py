@@ -160,3 +160,11 @@ class ProgramStart(unittest.TestCase):
         start["devices"][0]["x"] += 5
         with self.assertRaisesRegex(ValueError, "off the 10 px grid"):
             place(SMALL, symbols=SYMS, start=start)
+
+    def test_a_new_part_beside_an_off_grid_box_lands_on_the_grid(self):
+        cap = {"pins": [{"name": "p", "x": 0, "y": -30}, {"name": "n", "x": 0, "y": 30}], "box": [-7.5, -30, 7.5, 30]}
+        syms = {"unit": 40, "instances": {"M1": NFET, "R1": RES, "R2": RES, "C2": cap, "C3": cap}}
+        p, _ = place(SMALL + "C2 en 0 2p\n", symbols=syms)
+        p2, r = place(SMALL + "C2 en 0 2p\nC3 en2 0 1p\n", symbols=syms, start=own(p))
+        self.assertTrue(all(d["x"] % 10 == 0 and d["y"] % 10 == 0 for d in p2["devices"]))
+        self.assertEqual(r["start"], "added")
