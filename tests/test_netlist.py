@@ -29,3 +29,15 @@ class Netlist(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FourNodeCards(unittest.TestCase):
+    def test_controlled_sources_switches_and_lines_keep_every_node(self):
+        schema, _, notes = read_netlist("E1 o 0 a b 2\nG1 n 0 a b 1m\nS1 p 0 a b sm\nT1 m 0 n 0 z0=50 td=1n\nW1 l m V1 sw\n")
+        by = {d["name"]: d for d in schema["devices"]}
+        self.assertEqual(notes, [])
+        self.assertEqual(by["E1"]["nets"], {"+": "o", "-": "0", "c+": "a", "c-": "b"})
+        self.assertEqual([by[n]["type"] for n in ("E1", "G1", "S1", "T1", "W1")],
+                         ["hierarchical-symbol-vcvs", "hierarchical-symbol-vccs", "hierarchical-symbol-switch",
+                          "hierarchical-symbol-tline", "ideal-switch"])
+        self.assertEqual(by["T1"]["nets"], {"a+": "m", "a-": "0", "b+": "n", "b-": "0"})

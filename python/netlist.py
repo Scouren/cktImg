@@ -6,7 +6,8 @@ The schema is the drawing schema of `circuit.Ckt` with every terminal at (0, 0):
 their type, pins and nets, plus `ports` (the top cell's port nets). Lines starting `*@` are
 statements for `controls.parse`; they come back as text, in deck order.
 
-Read: `R C L D V I E F G H B S M Q J X` cards, `.subckt/.ends`, `.model`, `+` continuation,
+Read: `R C L D V I E F G H B S W T M Q J X` cards (`E G S` with four nodes, and `T`, as a block
+of four pins, the controlling or far pair included, so no connection is dropped), `.subckt/.ends`, `.model`, `+` continuation,
 `*` and `;` comments. The circuit drawn is the top level when it holds a device card, else
 the last `.subckt`. An `X` instance of a master the caller's `devices` knows as a primitive is
 that device; any other is one block; its pins take the child cell's port names.
@@ -20,7 +21,12 @@ TWO_PIN = {
     "D": ("diode", ("A", "K")), "V": ("voltage-source", ("+", "-")), "I": ("current-source", ("+", "-")),
     "E": ("vcvs", ("+", "-")), "G": ("vccs", ("+", "-")), "F": ("cccs", ("+", "-")),
     "H": ("ccvs", ("+", "-")), "B": ("voltage-source", ("+", "-")), "S": ("ideal-switch", ("1", "2")),
+    "W": ("ideal-switch", ("1", "2")),
 }
+# card letter -> (block name, its four pins): a controlled source or switch with its control
+# pair, a transmission line with both ends
+FOUR_PIN = {"E": ("vcvs", ("+", "-", "c+", "c-")), "G": ("vccs", ("+", "-", "c+", "c-")),
+            "S": ("switch", ("1", "2", "c+", "c-")), "T": ("tline", ("a+", "a-", "b+", "b-"))}
 P_TYPES = ("pmos", "pnp", "pjf", "pfet")
 AMP_IN = re.compile(r"^(v?in[+\-pn]?|v?i[pn]|inp|inn|in_[pn]|vp|vn|\+|-)$")
 AMP_OUT = re.compile(r"^(v?o(ut)?[+\-pn]?)$")
@@ -100,6 +106,10 @@ def _device(tokens, models, cells, notes, devices=None):
         dev["terminals"] = {p: [0, 0] for p in pins}
         return dev
 
+    if letter in FOUR_PIN and len(args) >= 4:
+        cell, pins = FOUR_PIN[letter]
+        dev["cell"] = cell
+        return finish("hierarchical-symbol-" + cell, pins, args[:4])
     if letter in TWO_PIN:
         kind, pins = TWO_PIN[letter]
         if len(args) < 2:
@@ -197,7 +207,7 @@ def read_netlist(text, name="circuit", devices=None):
             top_cards.append(t)
         else:
             cell_cards[cur].append(t)
-    if top_cards and not any(c[0][0].upper() in "RCLDVIEFGHBSMQJX" and len(c) >= 3 for c in top_cards):
+    if top_cards and not any(c[0][0].upper() in "RCLDVIEFGHBSWTMQJX" and len(c) >= 3 for c in top_cards):
         notes += ["skipped `%s`: not a card" % " ".join(c) for c in top_cards]
         top_cards = []
     if top_cards:
