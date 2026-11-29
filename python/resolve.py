@@ -5,7 +5,7 @@
                               pins and box, px, canonical frame) where the caller's is used;
                               -> notes
 
-Per device, in order: `masters[master]`, `classes[class]`, the built-in symbol (a transistor, a
+Per device, in order: `instances[name]`, `masters[master]`, `classes[class]`, the built-in symbol (a transistor, a
 two-pin part, the op-amp triangle), a generated box. A caller's symbol is used only when it
 fits the device and the grid; when it cannot be, a note says why and the next is tried.
 A two-pin part takes the first two pins as a, b; a transistor finds d, g, s (b) by name
@@ -25,12 +25,13 @@ ROLE = {"d": "d", "drain": "d", "c": "d", "collector": "d", "g": "g", "gate": "g
 
 
 def check(symbols):
-    """Raise ValueError unless `symbols` is {"unit": int > 0, "masters": {name: Symbol}, "classes": {name: Symbol}}
-    with Symbol {"pins": [{"name", "x", "y", "hidden"?}], "box": [x0, y0, x1, y1]}. -> (unit, masters, classes)."""
+    """Raise ValueError unless `symbols` is {"unit": int > 0, "masters": {name: Symbol}, "classes": {name: Symbol},
+    "instances": {device name: Symbol}} (each table optional) with Symbol {"pins": [{"name", "x", "y", "hidden"?}],
+    "box": [x0, y0, x1, y1]}. -> (unit, masters, classes, instances), names lowercased."""
     if not isinstance(symbols, dict) or not isinstance(symbols.get("unit"), int) or isinstance(symbols["unit"], bool) or symbols["unit"] <= 0:
         raise ValueError("symbols: `unit` must be a positive integer, the caller's pin-to-pin length of a two-pin symbol")
     out = []
-    for table in ("masters", "classes"):
+    for table in ("masters", "classes", "instances"):
         t = {} if symbols.get(table) is None else symbols[table]
         if not isinstance(t, dict):
             raise ValueError("symbols: `%s` must be a mapping of name to symbol" % table)
@@ -41,7 +42,7 @@ def check(symbols):
             if not ok:
                 raise ValueError("symbols: %s %r is not {\"pins\": [{\"name\", \"x\", \"y\"}], \"box\": [x0, y0, x1, y1]}" % (table, name))
         out.append({str(k).lower(): v for k, v in t.items()})
-    return symbols["unit"], out[0], out[1]
+    return symbols["unit"], out[0], out[1], out[2]
 
 
 def kind_of(t):
@@ -138,13 +139,14 @@ def _fit(d, s, scale):
 def resolve(schema, symbols):
     """Choose each device's symbol (see the module header). -> notes."""
     notes = []
-    unit, masters, classes = check(symbols) if symbols else (None, {}, {})
+    unit, masters, classes, instances = check(symbols) if symbols else (None, {}, {}, {})
     scale = Fraction(40, unit) if unit else None
     schema["symbol_unit"] = unit
     for d in schema["devices"]:
         d.pop("symbol", None)
         d["symbol_from"] = "box" if kind_of(d["type"]) == "blk" and d["type"] != "opamp" else "builtin"
-        for src, table, key in (("master", masters, (d.get("master") or "").lower()), ("class", classes, class_of(d))):
+        keys = (("instance", instances, d["name"].lower()), ("master", masters, (d.get("master") or "").lower()), ("class", classes, class_of(d)))
+        for src, table, key in keys:
             if key not in table:
                 continue
             got = _fit(d, table[key], scale)

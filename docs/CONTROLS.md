@@ -185,12 +185,13 @@ come in. Any other master is a block. `tags` are kept on the device; those in `r
 slvt sram thick_ox finfet` are drawn as a small text badge by its name (class `badge` in
 the SVG; the badge is not geometry), and no other tag is.
 
-**`symbols`**: plain data, `{"unit": int, "masters": {master: Symbol}, "classes": {cls: Symbol}}`,
-a Symbol being `{"pins": [{"name", "x", "y", "hidden"?}], "box": [x0, y0, x1, y1]}`.
-For each device the first that fits is used: `masters[master]`, `classes[class]`, the
-built-in symbol, a generated box. The class is `nmos pmos npn pnp njfet pjfet res cap ind
+**`symbols`**: plain data, `{"unit": int, "masters": {master: Symbol}, "classes": {cls: Symbol},
+"instances": {device name: Symbol}}` (each table optional), a Symbol being `{"pins": [{"name",
+"x", "y", "hidden"?}], "box": [x0, y0, x1, y1]}`. For each device the first that fits is used:
+`instances[name]` (one device's own symbol, for a program that draws each instance with the
+cell it is), `masters[master]`, `classes[class]`, the built-in symbol, a generated box. The class is `nmos pmos npn pnp njfet pjfet res cap ind
 diode vsource isource switch opamp block` or the card's type (`vcvs`, ...). `symbol_from`
-on each placed device says which was used (`master`, `class`, `builtin`, `box`); a symbol
+on each placed device says which was used (`instance`, `master`, `class`, `builtin`, `box`); a symbol
 that cannot be used is said in `notes` with the reason, and the next is tried.
 
 The canonical frame: lengths are the caller's own; `unit` is the caller's pin-to-pin length of
@@ -260,6 +261,13 @@ The report gains `start` (`added`, `reseeded`, or null when no device of the sta
 deck) and `moved` (kept devices that are not where they were; empty when `added`); the
 read-back has a `start:` line with the reason and the names. A start that is not a placement
 raises ValueError.
+
+A program that keeps its own drawing (the person may have moved or turned a device since)
+gives each kept device as it stands there, in the placement's public fields only: `{"name",
+"x", "y", "rotation", "mirror"}`, `x`, `y` the origin of the caller's symbol on the 10 px grid.
+cktImg takes the orientation whose pins land where that turn puts the symbol's, or, for a turn
+the placer never gives (an n-transistor upside down), the nearest one, keeping the place; the
+type and master are the deck's. A device drawn with no caller's symbol is placed afresh.
 
     deck2 = deck + "C1 out 0 1p\n"
     placement2, report2 = place(deck2, devices=devices, symbols=symbols, start=placement)

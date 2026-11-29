@@ -108,3 +108,55 @@ class Bad(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+NFET = {"pins": [{"name": "d", "x": 20, "y": -30}, {"name": "g", "x": -20, "y": 0},
+                 {"name": "s", "x": 20, "y": 30}, {"name": "b", "x": 20, "y": 0}], "box": [-10, -30, 20, 30]}
+RES = {"pins": [{"name": "p", "x": 0, "y": -30}, {"name": "n", "x": 0, "y": 30}], "box": [-5, -30, 5, 30]}
+SMALL = "M1 out in 0 0 nmos\nR1 vdd out 10k\nR2 out 0 1k\n"
+SYMS = {"unit": 40, "instances": {"M1": NFET, "R1": RES, "R2": RES}}
+
+
+def own(placement):
+    """The start a program keeps of its own drawing: each device's origin and turn, nothing else."""
+    return {"devices": [{k: d[k] for k in ("name", "x", "y", "rotation", "mirror")} for d in placement["devices"]]}
+
+
+def at(placement, name):
+    return next((d["x"], d["y"], d["rotation"], d["mirror"]) for d in placement["devices"] if d["name"] == name)
+
+
+class ProgramStart(unittest.TestCase):
+    """A program's own drawing as the start: x, y, rotation, mirror; no orient, no type."""
+
+    def test_an_instance_symbol_is_chosen_before_the_master_and_the_class(self):
+        wide = {"pins": [{"name": "p", "x": -30, "y": 0}, {"name": "n", "x": 30, "y": 0}], "box": [-30, -5, 30, 5]}
+        p, _ = place(SMALL, symbols={"unit": 40, "classes": {"res": wide}, "instances": {"R1": RES}})
+        by = {d["name"]: d["symbol_from"] for d in p["devices"]}
+        self.assertEqual((by["R1"], by["R2"]), ("instance", "class"))
+
+    def test_a_device_the_program_moved_and_turned_stands_there(self):
+        p, _ = place(SMALL, symbols=SYMS)
+        start = own(p)
+        r2 = next(d for d in start["devices"] if d["name"] == "R2")
+        r2.update(x=r2["x"] + 200, rotation=90)
+        p2, r = place(SMALL + "C1 out 0 1p\n", symbols=SYMS, start=start)
+        self.assertEqual(at(p2, "R2"), (r2["x"], r2["y"], 90, "none"))
+        self.assertEqual(at(p2, "M1"), at(p, "M1"))
+        self.assertEqual((r["start"], r["moved"], r["legal"]), ("added", [], True))
+
+    def test_a_turn_the_placer_never_gives_keeps_the_place(self):
+        p, _ = place(SMALL, symbols=SYMS)
+        start = own(p)
+        m1 = next(d for d in start["devices"] if d["name"] == "M1")
+        m1.update(rotation=180, y=m1["y"] + 300)          # an n-transistor upside down
+        p2, r = place(SMALL, symbols=SYMS, start=start)
+        self.assertEqual(at(p2, "M1")[:2], (m1["x"], m1["y"]))
+        self.assertEqual(r["start"], "added")
+
+    def test_a_place_off_the_grid_is_refused(self):
+        p, _ = place(SMALL, symbols=SYMS)
+        start = own(p)
+        start["devices"][0]["x"] += 5
+        with self.assertRaisesRegex(ValueError, "off the 10 px grid"):
+            place(SMALL, symbols=SYMS, start=start)
