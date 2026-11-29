@@ -12,7 +12,7 @@ it: a box that held a stranger would say something false.
 Reads the finished drawing only; it places and routes nothing.
 """
 from . import symbols
-from .gates import on, overlap
+from .gates import Index, on
 
 PAD = 20           # px of air between a stage's outermost mark and its box
 STUB = 20          # px: a rail wire no longer than this, from a pin, is that pin's own stub
@@ -42,12 +42,10 @@ def boxes(schema, c, k):
     segs = [(tuple(a), tuple(b), w["net"]) for w in schema["wires"] for a, b in w["segments"]]
     live = [i for i, s in enumerate(segs) if s[2] not in rails]
     touch = {i: [] for i in live}
-    for n, i in enumerate(live):
-        for j in live[n + 1:]:
-            s, t = segs[i][:2], segs[j][:2]
-            if on(s[0], t) or on(s[1], t) or on(t[0], s) or on(t[1], s) or overlap(s, t):
-                touch[i].append(j)
-                touch[j].append(i)
+    for i, j in Index(segs).pairs():
+        if i in touch and j in touch:                  # a rail's wire joins nothing here
+            touch[i].append(j)
+            touch[j].append(i)
     pins, bodies = {}, {}
     for d, v in zip(schema["devices"], c.devs):
         pins[v.name] = [(tuple(at), d["nets"].get(p)) for p, at in d["terminals"].items()

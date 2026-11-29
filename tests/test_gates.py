@@ -3,7 +3,7 @@
 Oracle: seeded violations. A legal drawing is damaged in one known way; the gate must report
 that damage and only that kind.
 """
-import copy, os, unittest
+import copy, os, random, unittest
 from cktimg import draw, gates
 from cktimg.circuit import Ckt
 
@@ -58,6 +58,23 @@ class Gates(unittest.TestCase):
         m5 = next(d for d in s["devices"] if d["name"] == "M5")
         s["wires"].append({"net": "loose", "segments": [[[m5["x"] - 60, m5["y"]], [m5["x"] + 60, m5["y"]]]]})
         self.assertIn("pierce", self.kinds(s))
+
+
+class IndexAgainstTheScan(unittest.TestCase):
+    """Oracle: the quadratic scan the index replaced, on random wires, some slanted."""
+
+    def test_pairs_and_points_are_what_a_scan_finds(self):
+        rnd = random.Random(7)
+        segs = []
+        for _ in range(150):
+            x, y = rnd.randrange(0, 30) * 10, rnd.randrange(0, 30) * 10
+            run = rnd.choice([(rnd.randrange(-12, 13) * 10, 0), (0, rnd.randrange(-12, 13) * 10), (30, 30), (-20, 20)])
+            segs.append(((x, y), (x + run[0], y + run[1])))
+        grid = gates.Index(segs)
+        scan = [(i, j) for i, s in enumerate(segs) for j in range(i + 1, len(segs)) if gates.touch(s, segs[j])]
+        self.assertEqual(grid.pairs(), scan)
+        for p in {e for s in segs for e in s} | {(rnd.randrange(0, 400), rnd.randrange(0, 400)) for _ in range(200)}:
+            self.assertEqual(grid.at(p), [i for i, s in enumerate(segs) if gates.on(p, s)])
 
 
 if __name__ == "__main__":
