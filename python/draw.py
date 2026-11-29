@@ -51,7 +51,7 @@ def _draw(deck_text, statements_text, devices, symbols, start, add):
     text = "\n".join(t for t in (inline, statements_text) if t)
     c = Ckt(schema)
     k = derive(c, parse(text))
-    plan = keep.plan(schema, start) if start is not None else None
+    plan = keep.plan(schema, keep.public(start, schema, c)) if start is not None else None
     if plan is not None and plan.mode == "added" and not add:
         plan.mode, plan.reason = "reseeded", "the drawing around the kept devices was not legal"
     try:
