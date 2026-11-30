@@ -2,6 +2,22 @@
 
 What changed for someone drawing netlists with cktImg. Newest first.
 
+## 0.1.3 (2026-11-30)
+
+Fixed:
+
+- A device known through `devices` and drawn with the caller's symbol takes its pins by role. A
+  diode whose terminals list the cathode first was drawn with its anode on the cathode's pin,
+  and reported legal (since 0.1.0, with `devices` keyed by master).
+- A symbol whose grown box encloses a pin is refused with the reason instead of raising
+  `TypeError`.
+
+Added:
+
+- Body terminals: a resistor's, capacitor's, bipolar's or fifth MOS terminal whose role is
+  `bulk`, `body`, `substrate`, `well` or `shield` no longer makes the device a block. It is
+  named, never placed or wired, and its pin may lie anywhere, inside the box too.
+
 ## 0.1.2 (2026-11-30)
 
 Added:

@@ -64,6 +64,14 @@ def _px(v, scale):
 
 def _roles(d, kind, pins):
     """{role: pin dict} of the symbol for this device, or a reason."""
+    bare = d.get("bare") or {}
+    given = {p["name"].lower(): p for p in pins}
+    said = d.get("roles") or {}
+    if said and all(t in given for t in said.values()):     # the caller's roles say which pin is which, not its name
+        by = ({"C": "d", "B": "g", "E": "s"} if d["type"] in BJT else {"D": "d", "G": "g", "S": "s", "B": "b"}) if kind == "t" \
+            else dict(zip(said, "ab"))
+        return {by[k]: given[t] for k, t in said.items()}
+    pins = [p for p in pins if p["name"].lower() not in bare]
     if kind == "t":
         bjt = d["type"] in BJT
         found = {}
@@ -111,10 +119,25 @@ def _fit(d, s, scale):
     if x1 <= x0 or y1 <= y0:
         return "has an empty box"
     xs, ys = [p[0] for p in at.values()], [p[1] for p in at.values()]
-    inner = [r for r, (x, y) in at.items() if x0 < x < x1 and y0 < y < y1]
-    if inner:
-        return "has pin %s inside its box (a pin lies on the box or outside it)" % roles[inner[0]]["name"]
-    x0, y0, x1, y1 = min([x0] + xs), min([y0] + ys), max([x1] + xs), max([y1] + ys)     # a pin outside grows the box to it
+    for grown in (False, True):     # as given, and grown to its outer pins: that can enclose another
+        if grown:
+            x0, y0, x1, y1 = min([x0] + xs), min([y0] + ys), max([x1] + xs), max([y1] + ys)
+        inner = [r for r, (x, y) in at.items() if x0 < x < x1 and y0 < y < y1]
+        if inner:
+            return "has pin %s inside its box (a pin lies on the box or outside it)" % roles[inner[0]]["name"]
+    bare = {}
+    for p in s["pins"]:
+        if p["name"].lower() in (d.get("bare") or {}):
+            x, y = _px(p["x"], scale), _px(p["y"], scale)
+            if x is None or y is None:
+                return "pin %s is off the 10 px grid at unit %s" % (p["name"], 40 / scale)
+            if (x, y) in at.values() or (x, y) in [q for q, _ in bare.values()]:
+                return "has two pins on one point"
+            bare[p["name"].lower()] = ((x, y), p["name"])
+    for (x, y), _ in bare.values():     # no wire over a bare pin: 1 px past it, unless that encloses a wired pin
+        wide = (min(x0, x - 1), min(y0, y - 1), max(x1, x + 1), max(y1, y + 1))
+        if not any(wide[0] < px < wide[2] and wide[1] < py < wide[3] for px, py in at.values()):
+            x0, y0, x1, y1 = wide
     centre = (sum(xs) / float(len(xs)), sum(ys) / float(len(ys)))
     dirs = {r: leaves(x, y, (x0, y0, x1, y1), centre) for r, (x, y) in at.items()}
     if len({tuple(p) for p in at.values()}) < len(at):
@@ -133,7 +156,11 @@ def _fit(d, s, scale):
         names = {k: roles[k.lower()]["name"] for k in keys}
     else:
         names = {keys[0]: roles["a"]["name"], keys[1]: roles["b"]["name"]}
-    return {"pins": {r: list(v) for r, v in at.items()}, "box": [x0, y0, x1, y1], "b": list(b) if b else None, "names": names}
+    out = {"pins": {r: list(v) for r, v in at.items()}, "box": [x0, y0, x1, y1], "b": list(b) if b else None, "names": names}
+    if bare:
+        out["bare"] = {k: list(v) for k, (v, _) in bare.items()}
+        names.update({k: n for k, (_, n) in bare.items()})
+    return out
 
 
 def resolve(schema, symbols):
