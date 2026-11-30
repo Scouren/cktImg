@@ -1,3 +1,5 @@
+![cktImg](icon.png)
+
 # cktImg
 
 Draw a SPICE netlist as a schematic from what you say the circuit **is**. You write intent in
@@ -8,7 +10,7 @@ coordinate, a row, a rotation or a wire path.
 
 Pure Python, standard library only, Python 3.10 or newer.
 
-![a two-stage Miller op-amp, as drawn](docs/gallery/miller.svg)
+![a two-stage Miller op-amp, as drawn](docs/gallery/miller.png)
 
 The deck that drew it, `tests/decks/miller.sp`:
 
@@ -170,14 +172,20 @@ other 4,900 or so were drawn once, at the end: their legality is untouched evide
 
 ## Gallery
 
-`docs/gallery/` holds the drawing of every deck in `tests/decks/`:
+`docs/gallery/` holds the drawing of every deck in `tests/decks/`. The README shows PNG copies of
+some of them (`rsvg-convert <deck>.svg -o <deck>.png`), since the Schemify store shows only PNG.
 
-| | | |
-|---|---|---|
-| ![](docs/gallery/strongarm.svg) | ![](docs/gallery/gilbert.svg) | ![](docs/gallery/lcvco.svg) |
-| StrongARM latch | Gilbert cell | LC oscillator |
-| ![](docs/gallery/telescopic.svg) | ![](docs/gallery/sampler.svg) | ![](docs/gallery/ldo.svg) |
-| telescopic cascode | switched-capacitor sampler | LDO |
+![StrongARM latch](docs/gallery/strongarm.png)
+
+![Gilbert cell](docs/gallery/gilbert.png)
+
+![LC oscillator](docs/gallery/lcvco.png)
+
+![telescopic cascode](docs/gallery/telescopic.png)
+
+![switched-capacitor sampler](docs/gallery/sampler.png)
+
+![LDO](docs/gallery/ldo.png)
 
 ## Repository layout
 
@@ -187,7 +195,8 @@ other 4,900 or so were drawn once, at the end: their legality is untouched evide
 | `tests/` | the commit tier and the fixture decks. [Testing](docs/TESTING.md) maps each bug class to the oracle that catches it |
 | `tools/corpus.py` | the corpus sweep: draws every deck, gates it, and compares it with the person's drawing; `--people` judges the people's drawings instead |
 | `tools/statements/` | the 48 statement files four agents wrote blind (deck only, no drawing) in the study |
-| `tools/gallery.py`, `tools/check.py` | regenerate `docs/gallery/`; check file size and docstrings |
+| `tools/gallery.py`, `tools/check.py` | regenerate `docs/gallery/` (the SVGs; redo the README's PNGs by hand); check file size and docstrings |
+| `icon.png`, `banner.png`, `assets/` | the logo and banner, and the SVGs they are rendered from |
 | `docs/` | the manual, architecture, testing notes, [agent rules](docs/AGENTS.md) and the gallery, published by `.github/workflows/docs.yaml` |
 
 ## Development
@@ -219,3 +228,6 @@ the held-out drawings hold), and a flow line that is refused no longer claims it
 The study's report is not part of this branch. Every count it rests on can be printed again
 from here with `tools/corpus.py --people`, given the corpus.
 
+## License
+
+MIT. See [LICENSE](LICENSE).
