@@ -225,5 +225,80 @@ class Manual(unittest.TestCase):
         self.assertEqual(sorted(rep), ["findings", "legal", "moved", "notes", "outcome", "read_back", "start"])
 
 
+class GrownBox(unittest.TestCase):
+    def test_a_pin_the_grown_box_encloses_refuses_the_symbol_and_does_not_crash(self):
+        # sky130's nfet_20v0_iso: `sub` is on the given box's edge, inside the box grown to G.
+        pins = [{"name": n, "x": x, "y": y} for n, x, y in
+                (("D", 20, -30), ("G", -20, 0), ("S", 20, 30), ("B", 20, 0), ("sub", -10, 20))]
+        sym = {"unit": 40, "instances": {"X1": {"pins": pins, "box": [-10, -30, 20, 30]}}}
+        placement, report = place("X1 a b c d e zz\n", "", symbols=sym)
+        self.assertEqual(placement["devices"][0]["symbol_from"], "box")
+        self.assertTrue(any("pin sub inside its box" in n for n in report["notes"]), report["notes"])
+
+
 if __name__ == "__main__":
     unittest.main()
+
+
+def _bare(cls, pol, terms, roles, at, box, deck, names=None):
+    """Place `deck`, whose device NAME has the given class and roles and one symbol pin a terminal."""
+    name = deck.split()[0]
+    sym = {"unit": 40, "instances": {name: {"pins": [{"name": n, "x": x, "y": y} for n, (x, y) in at], "box": box}}}
+    placement, report = place(deck, "", devices={name: Dev(cls, pol, terms, roles, ())}, symbols=sym)
+    return next(d for d in placement["devices"] if d["name"] == name), placement, report
+
+
+def _turned(d, x, y):
+    """CONTROLS.md section 5: mirror about the vertical axis, then quarter turns clockwise, y down."""
+    x = -x if d["mirror"] == "x" else x
+    for _ in range(d["rotation"] // 90):
+        x, y = -y, x
+    return [d["x"] + x, d["y"] + y]
+
+
+class BareTerminals(unittest.TestCase):
+    """A body terminal (by role, never by name): the device is its kind, and the terminal is
+    reported with its net where the turned symbol has it. Every name here is made up."""
+    def check(self, got, at, kind, nets):
+        d, placement, report = got
+        self.assertEqual((d["type"], d["symbol_from"]), (kind, "instance"), report["notes"])
+        by = {d["symbol"]["names"][k]: k for k in d["terminals"]}
+        self.assertEqual({p: d["nets"][k] for p, k in by.items()}, nets)
+        for n, (x, y) in at:
+            self.assertEqual(d["terminals"][by[n]], _turned(d, x, y), n)
+        self.assertTrue(report["legal"], report["findings"])
+        self.assertFalse({"bare", "roles"} & set(d))
+
+    def test_a_resistor_body_wherever_it_stands_in_the_card(self):
+        at = [("q1", (0, 30)), ("q2", (0, -30)), ("q3", (-20, 0))]
+        for roles, card in (((("a"), ("b"), "bulk"), "x y w"), (("a", "bulk", "b"), "x w y")):
+            terms = ("q1", "q2", "q3") if roles[2] == "bulk" else ("q1", "q3", "q2")
+            got = _bare("res", "", terms, roles, at, [-20, -30, 10, 30], "X1 %s zz\nR2 y 0 1k\nR3 x vdd 1k\n" % card)
+            self.check(got, at, "resistor", {"q1": "x", "q2": "y", "q3": "w"})
+
+    def test_a_capacitor_with_a_body_and_a_shield(self):
+        at = [("q1", (0, -30)), ("q2", (0, 30)), ("q3", (-20, 10)), ("q4", (20, 10))]
+        got = _bare("cap", "", ("q1", "q2", "q3", "q4"), ("a", "b", "bulk", "shield"), at, [-20, -30, 20, 30], "X1 x 0 w v zz\nR2 x vdd 1k\n")
+        self.check(got, at, "capacitor", {"q1": "x", "q2": "0", "q3": "w", "q4": "v"})
+
+    def test_a_bipolar_substrate_before_the_emitter(self):
+        at = [("q1", (20, -30)), ("q2", (-20, 0)), ("q3", (20, 0)), ("q4", (20, 30))]
+        got = _bare("bjt", "p", ("q1", "q2", "q3", "q4"), ("collector", "base", "substrate", "emitter"), at, [-20, -30, 20, 30],
+                    "X1 c b w e zz\nR2 c 0 1k\nR3 e vdd 1k\nR4 b 0 1k\n")
+        self.check(got, at, "pnp", {"q1": "c", "q2": "b", "q3": "w", "q4": "e"})
+
+    def test_a_fifth_mos_terminal_inside_the_box(self):
+        at = [("q1", (20, -30)), ("q2", (-20, 0)), ("q3", (20, 30)), ("q4", (20, 0)), ("q5", (-10, 20))]
+        got = _bare("mos", "n", ("q1", "q2", "q3", "q4", "q5"), ("drain", "gate", "source", "bulk", "well"), at, [-10, -30, 20, 30],
+                    "X1 d g s b w zz\nR2 d vdd 1k\nR3 s 0 1k\nR4 g 0 1k\n")
+        self.check(got, at, "nmos", {"q1": "d", "q2": "g", "q3": "s", "q4": "b", "q5": "w"})
+
+    def test_roles_say_which_pin_is_which_whatever_order_the_symbol_lists_them(self):
+        at = [("q1", (20, 30)), ("q2", (20, -30)), ("q3", (-20, 0)), ("q4", (20, 0))]
+        got = _bare("mos", "p", ("q1", "q2", "q3", "q4"), ("drain", "source", "gate", "bulk"), at, [-20, -30, 20, 30],
+                    "X1 d s g b zz\nR2 d 0 1k\nR3 s vdd 1k\nR4 g 0 1k\n")
+        self.check(got, at, "pmos", {"q1": "d", "q2": "s", "q3": "g", "q4": "b"})
+        at = [("q1", (0, -30)), ("q2", (0, 30))]
+        got = _bare("diode", "", ("q1", "q2"), ("cathode", "anode"), at, [-10, -30, 10, 30], "X1 k a zz\nR2 k 0 1k\nR3 a vdd 1k\n")
+        self.check(got, at, "diode", {"q1": "k", "q2": "a"})
+

@@ -183,8 +183,10 @@ entry's `cls` is `nmos pmos npn pnp njfet pjfet nmes pmes diode res cap ind` (or
 mesfet`, with its polarity, else the one the model's `.model` type or name reads as) is drawn
 as that device, each node on the pin its
 `roles` entry names (`drain gate source bulk`, `collector base emitter`, `anode cathode`; a
-resistor, capacitor or inductor takes its first two nodes), whatever order the terminals
-come in. Any other master is a block. `tags` are kept on the device; those in `rvt lvt hvt
+resistor, capacitor or inductor takes the first two nodes that are no body), whatever order
+the terminals come in. A terminal beyond those whose role is `bulk`, `body`, `substrate`,
+`well` or `shield` is a body: it is named, never placed or wired, and comes back in the
+device's `nets` and `terminals` under the terminal's name. Any other master is a block. `tags` are kept on the device; those in `rvt lvt hvt
 slvt sram thick_ox finfet` are drawn as a small text badge by its name (class `badge` in
 the SVG; the badge is not geometry), and no other tag is.
 
@@ -202,13 +204,15 @@ a two-pin symbol (cktImg's is 40 px, so a length `v` is `v * 40 / unit` px). x g
 grows down, the origin is the symbol's own origin, wherever the caller put it. A pin must
 come to a multiple of 10 px; one that does not refuses the symbol. `box` is the region no
 wire or symbol enters: a pin lies on its edge or outside it (the box grows to hold it); a pin
-inside it refuses the symbol. A wire leaves a pin straight away from the box.
+inside it refuses the symbol, given or grown. A body terminal of `devices` is never wired, so
+its pin may lie anywhere on the grid. A wire leaves a pin straight away from the box.
 
 What each kind of device may be: a two-pin part takes its first two non-hidden pins as `a`
 and `b`, on opposite sides of the box. A transistor takes `D`, `G`, `S` (`C`, `B`, `E` for a
 bipolar; else the first three pins in that order) with the drain and source on opposite sides
 and the gate on a third; a pin named `B`, `bulk` or `body` is the body: it is reported but never
-wired. A block takes each of the deck's pins by name, else by the order of its pins; any
+wired. With `devices` roles, the roles say which pin is which, whatever the pins' names and
+order. A block takes each of the deck's pins by name, else by the order of its pins; any
 box, any pins. Any turn the placer chooses for a transistor or a two-pin part is honoured: it
 turns the symbol, so its pins stay the caller's. Pins and body are used by the placer, the
 router, the gates and the renderer alike, so every wire ends on a supplied pin.

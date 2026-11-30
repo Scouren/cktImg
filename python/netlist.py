@@ -41,6 +41,8 @@ BY_POLARITY = {"mos": ("nmos", "pmos"), "bjt": ("npn", "pnp"), "jfet": ("njfet",
 ROLE_PIN = {"mos": {"drain": "D", "gate": "G", "source": "S", "bulk": "B"}, "jfet": {"drain": "D", "gate": "G", "source": "S"},
             "bjt": {"collector": "C", "base": "B", "emitter": "E"}, "diode": {"anode": "A", "cathode": "K"}}
 FAMILY = {"nmos": "mos", "pmos": "mos", "njfet": "jfet", "pjfet": "jfet", "npn": "bjt", "pnp": "bjt", "diode": "diode"}
+# roles of a terminal that is never wired, only named: it is kept beside the device's pins (`bare`)
+BARE = ("bulk", "body", "substrate", "well", "shield")
 NEEDED = {"mos": "DGS", "jfet": "DGS", "bjt": "CBE", "diode": "AK"}
 MOS_MODEL = re.compile(r"[np](mos|fet|ch)")
 RAIL = re.compile(r"^(vdd|vcc|avdd|dvdd|vss|gnd|vee|0|agnd|dgnd)")
@@ -79,7 +81,8 @@ def _mapped(info, guess):
         cls = BY_POLARITY[cls][(info.polarity if info.polarity in ("n", "p") else guess) == "p"]
     typ = TYPE_OF_CLS.get(cls)
     if typ in ("resistor", "capacitor", "inductor"):
-        return (typ, ("1", "2"), [0, 1]) if len(info.terminals) >= 2 else None
+        main = [i for i in range(len(info.terminals)) if not (i < len(info.roles) and info.roles[i] in BARE)][:2]
+        return (typ, ("1", "2"), main) if len(main) == 2 else None
     if typ is None:
         return None
     want = ROLE_PIN[FAMILY[typ]]
@@ -155,6 +158,10 @@ def _device(tokens, models, cells, notes, devices=None):
         info = known(cell)
         how = _mapped(info, _polarity(cell, models)) if info is not None else None
         if how is not None and len(nodes) >= len(info.terminals):
+            term = [t.lower() for t in info.terminals]
+            dev["roles"] = {p: term[i] for p, i in zip(how[1], how[2])}
+            dev["bare"] = {term[i]: nodes[i].lower() for i, r in enumerate(info.roles)
+                           if r in BARE and i not in how[2] and i < len(term)}
             return finish(how[0], how[1], [nodes[i] for i in how[2]])
         if how is not None:
             notes.append("`%s`: %d nodes for the %d terminals of %s; drawn as a block" % (name, len(nodes), len(info.terminals), cell))

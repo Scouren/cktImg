@@ -10,7 +10,7 @@ from .controls import parse
 from .circuit import Ckt
 from .contract import derive
 from .place import place as arrange
-from .symbols import stamp
+from .symbols import stamp, stamp_bare
 from .route import route
 from .boxes import boxes
 from . import gates, judge, keep
@@ -68,6 +68,7 @@ def _draw(deck_text, statements_text, devices, symbols, start, add):
     r.circuit = Ckt(schema)
     r.outcome, _ = judge.check(r.circuit, text)
     r.findings = gates.check(schema, r.circuit)
+    stamp_bare(schema)
     r.notes = k.notes + notes
     r.start = {"mode": plan.mode if plan else None, "reason": plan.reason if plan else "",
                "moved": keep.moved(schema, plan) if plan else [], "added": plan.new if plan else []}

@@ -13,6 +13,7 @@ the edge of the box. `stamp` writes a placement into the drawing schema.
 """
 import re
 from .circuit import BLOCK_OUT
+from .custom import TURNS, apply
 
 UNIT, GRID = 40, 10
 TEXT = 7           # px of width a character of a name takes
@@ -187,3 +188,15 @@ def stamp(schema, c, placement, bands=None):
         d["x"], d["y"] = x, y
         d["orient"], d["band"] = dict(o), (bands or {}).get(v.name, 0)
     return schema
+
+
+def stamp_bare(schema):
+    """Write each device's bare terminals (a resistor's body, a bipolar's substrate: never wired,
+    only named) into its `terminals` and `nets`, where its symbol was turned to. After the gates:
+    nothing is placed, routed or checked by them."""
+    for d in schema["devices"]:
+        d.pop("roles", None)
+        nets, at = d.pop("bare", None) or {}, (d.get("symbol") or {}).get("bare") or {}
+        for k, (x, y) in at.items():
+            dx, dy = apply(dict(TURNS)[(d["rotation"], 1 if d["mirror"] == "x" else 0)], x, y)
+            d["nets"][k], d["terminals"][k] = nets[k], [d["x"] + dx, d["y"] + dy]
