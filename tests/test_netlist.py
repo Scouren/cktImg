@@ -26,6 +26,17 @@ class Netlist(unittest.TestCase):
         self.assertEqual([d["name"] for d in schema["devices"]], ["R1"])
         self.assertEqual(len(notes), 3)
 
+    def test_a_verilog_a_finfet_is_its_mosfet_and_another_n_card_a_block(self):
+        # ASAP7 through OSDI: BSIM-CMG FinFETs are N cards named by their model.
+        schema, _, notes = read_netlist(
+            "NM1 out in 0 0 nmos_rvt nfin=2\nNM2 out in vdd vdd pmos_rvt nfin=2\nNDAC d1 d0 out cdac m=2\n")
+        by = {d["name"]: d for d in schema["devices"]}
+        self.assertEqual(notes, [])
+        self.assertEqual([by[n]["type"] for n in ("NM1", "NM2")], ["nmos", "pmos"])
+        self.assertEqual(by["NM1"]["nets"], {"D": "out", "G": "in", "S": "0", "B": "0"})
+        self.assertEqual(by["NDAC"]["type"], "hierarchical-symbol-cdac")
+        self.assertEqual(by["NDAC"]["nets"], {"p1": "d1", "p2": "d0", "p3": "out"})
+
 
 if __name__ == "__main__":
     unittest.main()

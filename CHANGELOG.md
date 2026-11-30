@@ -2,6 +2,16 @@
 
 What changed for someone drawing netlists with cktImg. Newest first.
 
+## 0.1.1 (2026-11-30)
+
+Fixed:
+
+- An `N` card (a Verilog-A instance, its model compiled through OSDI) is read instead of
+  skipped: one with four nodes whose model is a MOSFET's (its `.model` type, else a name
+  holding nmos, pmos, nfet, pfet, nch or pch) is that MOSFET, as an `M` card, so a cell of
+  ASAP7's BSIM-CMG FinFETs (`N d g s b nmos_rvt`) draws as a MOSFET cell; any other is a block
+  named by its model, as an `X` card is (`devices` knowledge first).
+
 ## 0.1.0 (2026-11-29)
 
 The first release of the pure Python cktImg (standard library only, Python 3.10 or newer),

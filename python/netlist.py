@@ -6,11 +6,15 @@ The schema is the drawing schema of `circuit.Ckt` with every terminal at (0, 0):
 their type, pins and nets, plus `ports` (the top cell's port nets). Lines starting `*@` are
 statements for `controls.parse`; they come back as text, in deck order.
 
-Read: `R C L D V I E F G H B S W T M Q J X` cards (`E G S` with four nodes, and `T`, as a block
+Read: `R C L D V I E F G H B S W T M Q J X N` cards (`E G S` with four nodes, and `T`, as a block
 of four pins, the controlling or far pair included, so no connection is dropped), `.subckt/.ends`, `.model`, `+` continuation,
 `*` and `;` comments. The circuit drawn is the top level when it holds a device card, else
 the last `.subckt`. An `X` instance of a master the caller's `devices` knows as a primitive is
-that device; any other is one block; its pins take the child cell's port names.
+that device; any other is one block; its pins take the child cell's port names. An `N` card (a
+Verilog-A instance: nodes, then its model) is read as an `X` card of its model, except that one
+with four nodes whose model is a MOSFET's (its `.model` type, else a name holding nmos, pmos,
+nfet, pfet, nch or pch) and that `devices` does not know is that MOSFET, as an `M` card: a
+BSIM-CMG FinFET compiled through OSDI is `N d g s b nmos_rvt`.
 Anything else is skipped and reported in `notes`. Net names fold to lower case.
 """
 import re
@@ -38,6 +42,7 @@ ROLE_PIN = {"mos": {"drain": "D", "gate": "G", "source": "S", "bulk": "B"}, "jfe
             "bjt": {"collector": "C", "base": "B", "emitter": "E"}, "diode": {"anode": "A", "cathode": "K"}}
 FAMILY = {"nmos": "mos", "pmos": "mos", "njfet": "jfet", "pjfet": "jfet", "npn": "bjt", "pnp": "bjt", "diode": "diode"}
 NEEDED = {"mos": "DGS", "jfet": "DGS", "bjt": "CBE", "diode": "AK"}
+MOS_MODEL = re.compile(r"[np](mos|fet|ch)")
 RAIL = re.compile(r"^(vdd|vcc|avdd|dvdd|vss|gnd|vee|0|agnd|dgnd)")
 
 
@@ -106,6 +111,9 @@ def _device(tokens, models, cells, notes, devices=None):
         dev["terminals"] = {p: [0, 0] for p in pins}
         return dev
 
+    if letter == "N" and len(args) == 5 and args[4].lower() not in devices and (
+            models.get(args[4].lower(), "")[:4] in ("nmos", "pmos") or MOS_MODEL.search(args[4].lower())):
+        letter = "M"
     if letter in FOUR_PIN and len(args) >= 4:
         cell, pins = FOUR_PIN[letter]
         dev["cell"] = cell
@@ -137,7 +145,7 @@ def _device(tokens, models, cells, notes, devices=None):
             return None
         known(args[-1].lower())
         return finish("pnp" if _polarity(args[-1], models) == "p" else "npn", ("C", "B", "E"), args[:3])
-    if letter == "X":
+    if letter in "XN":
         if len(args) < 2:
             notes.append("skipped `%s`: an instance needs nodes and a cell name" % " ".join(tokens))
             return None
@@ -207,7 +215,7 @@ def read_netlist(text, name="circuit", devices=None):
             top_cards.append(t)
         else:
             cell_cards[cur].append(t)
-    if top_cards and not any(c[0][0].upper() in "RCLDVIEFGHBSWTMQJX" and len(c) >= 3 for c in top_cards):
+    if top_cards and not any(c[0][0].upper() in "RCLDVIEFGHBSWTMQJXN" and len(c) >= 3 for c in top_cards):
         notes += ["skipped `%s`: not a card" % " ".join(c) for c in top_cards]
         top_cards = []
     if top_cards:
