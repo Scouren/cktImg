@@ -12,7 +12,7 @@
         pkgs = nixpkgs.legacyPackages.${system};
         cktimg = pkgs.python3Packages.buildPythonPackage {
           pname = "cktimg";
-          version = "0.1.1";
+          version = "0.1.2";
           pyproject = true;
           src = ./.;
           build-system = [ pkgs.python3Packages.setuptools ];

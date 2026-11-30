@@ -2,6 +2,17 @@
 
 What changed for someone drawing netlists with cktImg. Newest first.
 
+## 0.1.2 (2026-11-30)
+
+Added:
+
+- `devices` may be keyed by a device's own name, as the deck writes it; that entry wins over
+  its master's. A program that knows each instance (Schemify, from each cell's device class and
+  pin order) can say what every device is, whatever its model or subcircuit is called.
+- An `N` card is matched to `devices` as an `X` card is. A family class (`mos`, `bjt`, `jfet`,
+  `mesfet`) with no polarity takes the one its model's `.model` type or name reads as, instead
+  of falling back to a block.
+
 ## 0.1.1 (2026-11-30)
 
 Fixed:

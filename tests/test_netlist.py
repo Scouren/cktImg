@@ -1,5 +1,6 @@
 """The deck reader. Oracle: hand-written decks whose devices and nets are known."""
 import unittest
+from collections import namedtuple
 from cktimg.netlist import read_netlist
 
 
@@ -36,6 +37,24 @@ class Netlist(unittest.TestCase):
         self.assertEqual(by["NM1"]["nets"], {"D": "out", "G": "in", "S": "0", "B": "0"})
         self.assertEqual(by["NDAC"]["type"], "hierarchical-symbol-cdac")
         self.assertEqual(by["NDAC"]["nets"], {"p1": "d1", "p2": "d0", "p3": "out"})
+
+    def test_a_device_known_by_its_own_name_is_drawn_by_class_whatever_its_model_is_called(self):
+        # Made-up masters: nothing in a name says what each is; the caller's class and roles do.
+        Dev = namedtuple("Dev", "cls polarity terminals roles tags")
+        devices = {
+            "NQ1": Dev("mos", "p", ("g", "d", "s", "b"), ("gate", "drain", "source", "bulk"), ()),
+            "XQ2": Dev("bjt", "n", ("c", "b", "e"), ("collector", "base", "emitter"), ()),
+            "XQ3": Dev("res", "", ("a", "b"), ("p", "n"), ()),
+            "XQ4": Dev("mos", "", ("d", "g", "s", "b"), ("drain", "gate", "source", "bulk"), ()),
+        }
+        schema, _, notes = read_netlist("NQ1 g1 d1 s1 b1 zz9 k=1\nXQ2 c2 b2 e2 qq7\nXQ3 a3 b3 rr5 l=2\n"
+                                        "XQ4 d4 g4 s4 b4 kpx\n.model kpx pmos\n", devices=devices)
+        by = {d["name"]: d for d in schema["devices"]}
+        self.assertEqual(notes, [])
+        self.assertEqual([by[n]["type"] for n in ("NQ1", "XQ2", "XQ3", "XQ4")], ["pmos", "npn", "resistor", "pmos"])
+        self.assertEqual(by["NQ1"]["nets"], {"D": "d1", "G": "g1", "S": "s1", "B": "b1"})
+        self.assertEqual(by["XQ2"]["nets"], {"C": "c2", "B": "b2", "E": "e2"})
+        self.assertEqual(by["XQ3"]["nets"], {"1": "a3", "2": "b3"})
 
 
 if __name__ == "__main__":

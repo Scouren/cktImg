@@ -9,12 +9,12 @@ statements for `controls.parse`; they come back as text, in deck order.
 Read: `R C L D V I E F G H B S W T M Q J X N` cards (`E G S` with four nodes, and `T`, as a block
 of four pins, the controlling or far pair included, so no connection is dropped), `.subckt/.ends`, `.model`, `+` continuation,
 `*` and `;` comments. The circuit drawn is the top level when it holds a device card, else
-the last `.subckt`. An `X` instance of a master the caller's `devices` knows as a primitive is
-that device; any other is one block; its pins take the child cell's port names. An `N` card (a
-Verilog-A instance: nodes, then its model) is read as an `X` card of its model, except that one
-with four nodes whose model is a MOSFET's (its `.model` type, else a name holding nmos, pmos,
-nfet, pfet, nch or pch) and that `devices` does not know is that MOSFET, as an `M` card: a
-BSIM-CMG FinFET compiled through OSDI is `N d g s b nmos_rvt`.
+the last `.subckt`. An `X` instance the caller's `devices` knows (by the device's own name, else
+its master) as a primitive is that device; any other is one block; its pins take the child
+cell's port names. An `N` card (a Verilog-A instance: nodes, then its model) is read as an `X`
+card of its model; one that `devices` does not know, with four nodes and a model that is a
+MOSFET's (its `.model` type, else a name holding nmos, pmos, nfet, pfet, nch or pch), is that
+MOSFET, as an `M` card: the guess for a deck that comes with no device knowledge.
 Anything else is skipped and reported in `notes`. Net names fold to lower case.
 """
 import re
@@ -69,13 +69,14 @@ def _polarity(model, models):
     return "p" if name.startswith("p") or "pch" in name or "pmos" in name or "pfet" in name or "pnp" in name else "n"
 
 
-def _mapped(info):
+def _mapped(info, guess):
     """(schema type, pins, node index of each pin) for a caller's device `info` (cls, polarity,
     terminals, roles), or None when it is not a device this tool can draw as a primitive. The
-    pins are found by role, never by the order the terminals come in."""
+    pins are found by role, never by the order the terminals come in. A family class (`mos`,
+    `bjt`, ...) with no polarity takes `guess` ('n' or 'p', the model's)."""
     cls = info.cls
     if cls in BY_POLARITY:
-        cls = BY_POLARITY[cls][info.polarity == "p"] if info.polarity in ("n", "p") else None
+        cls = BY_POLARITY[cls][(info.polarity if info.polarity in ("n", "p") else guess) == "p"]
     typ = TYPE_OF_CLS.get(cls)
     if typ in ("resistor", "capacitor", "inductor"):
         return (typ, ("1", "2"), [0, 1]) if len(info.terminals) >= 2 else None
@@ -91,7 +92,8 @@ def _mapped(info):
 
 def _device(tokens, models, cells, notes, devices=None):
     """One card -> a schema device, or None when the card is not a device. `devices` maps a
-    master (a model or cell name, lower case) to what the caller knows of it."""
+    device's own name or its master (a model or cell name, lower case) to what the caller knows
+    of it; the device's own entry wins."""
     name, letter = tokens[0], tokens[0][0].upper()
     args = [t for t in tokens[1:] if "=" not in t]
     dev = {"name": name, "card": name.lower(), "x": 0, "y": 0, "rotation": 0, "mirror": "none",
@@ -101,7 +103,7 @@ def _device(tokens, models, cells, notes, devices=None):
     def known(master):
         """Note the master and take its tags from the caller's knowledge; -> that knowledge or None."""
         dev["master"] = master
-        info = devices.get(master)
+        info = devices.get(name.lower(), devices.get(master))
         dev["tags"] = sorted(info.tags) if info is not None else []
         return info
 
@@ -111,7 +113,7 @@ def _device(tokens, models, cells, notes, devices=None):
         dev["terminals"] = {p: [0, 0] for p in pins}
         return dev
 
-    if letter == "N" and len(args) == 5 and args[4].lower() not in devices and (
+    if letter == "N" and len(args) == 5 and not ({name.lower(), args[4].lower()} & devices.keys()) and (
             models.get(args[4].lower(), "")[:4] in ("nmos", "pmos") or MOS_MODEL.search(args[4].lower())):
         letter = "M"
     if letter in FOUR_PIN and len(args) >= 4:
@@ -151,7 +153,7 @@ def _device(tokens, models, cells, notes, devices=None):
             return None
         nodes, cell = args[:-1], args[-1].lower()
         info = known(cell)
-        how = _mapped(info) if info is not None else None
+        how = _mapped(info, _polarity(cell, models)) if info is not None else None
         if how is not None and len(nodes) >= len(info.terminals):
             return finish(how[0], how[1], [nodes[i] for i in how[2]])
         if how is not None:
