@@ -174,11 +174,14 @@ its symbols) hands that knowledge in as data. It is never a statement and never 
 coordinate. `draw(deck, statements, *, devices=None, symbols=None)` and `place(...)` (the same
 arguments) take them; with neither, the drawing is what sections 1 to 4 describe.
 
-**`devices`**: `{master: object}`, the master being the model or cell name an `X` (or `M`,
-`J`, `Q`) card ends with, case ignored; the object has `cls`, `polarity`, `terminals`,
-`roles` and `tags` (a `sprack.Device` does; cktImg imports nothing from it). An `X` instance
-of a master whose `cls` is `nmos pmos npn pnp njfet pjfet nmes pmes diode res cap ind` (or
-`mos bjt jfet mesfet` with a polarity) is drawn as that device, each node on the pin its
+**`devices`**: `{master: object}`, the master being the model or cell name an `X`, `N` (or
+`M`, `J`, `Q`) card ends with, case ignored; a key may also be a device's own name, as the
+deck writes it, and that entry wins over its master's (a program that knows each instance,
+such as Schemify, keys by device). The object has `cls`, `polarity`, `terminals`, `roles` and
+`tags` (a `sprack.Device` does; cktImg imports nothing from it). An `X` or `N` instance whose
+entry's `cls` is `nmos pmos npn pnp njfet pjfet nmes pmes diode res cap ind` (or `mos bjt jfet
+mesfet`, with its polarity, else the one the model's `.model` type or name reads as) is drawn
+as that device, each node on the pin its
 `roles` entry names (`drain gate source bulk`, `collector base emitter`, `anode cathode`; a
 resistor, capacitor or inductor takes its first two nodes), whatever order the terminals
 come in. Any other master is a block. `tags` are kept on the device; those in `rvt lvt hvt
