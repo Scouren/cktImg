@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="320" viewBox="0 0 1280 320">
+<title>cktImg</title>
+<defs>
+  <linearGradient id="bg" x1="0" y1="0" x2="0.35" y2="1">
+    <stop offset="0" stop-color="#1A2942"/><stop offset="1" stop-color="#0B1322"/>
+  </linearGradient>
+  <radialGradient id="glow" gradientUnits="userSpaceOnUse" cx="160.0" cy="147.20000000000002" r="198.4">
+    <stop offset="0" stop-color="#4FD1E8" stop-opacity="0.26"/>
+    <stop offset="1" stop-color="#4FD1E8" stop-opacity="0"/>
+  </radialGradient>
+  <pattern id="dots" width="16" height="16" patternUnits="userSpaceOnUse">
+    <circle cx="8" cy="8" r="1.15" fill="#FFFFFF" fill-opacity="0.075"/>
+  </pattern>
+  <pattern id="hatch" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+    <rect width="10" height="10" fill="#4FD1E8" fill-opacity="0.16"/>
+    <line x1="0" y1="0" x2="0" y2="10" stroke="#4FD1E8" stroke-width="3.2" stroke-opacity="0.75"/>
+  </pattern>
+</defs>
+<rect x="8" y="8" width="1264" height="304" rx="44" fill="url(#bg)"/>
+<rect x="8" y="8" width="1264" height="304" rx="44" fill="url(#dots)"/>
+<rect x="8" y="8" width="1264" height="304" rx="44" fill="url(#glow)"/>
+<rect x="9.5" y="9.5" width="1261" height="301" rx="42.5" fill="none" stroke="#4FD1E8" stroke-opacity="0.45" stroke-width="3"/>
+<text x="930" y="100" font-family="Iosevka, 'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="24" fill="#4FD1E8" fill-opacity="0.42">M1 out- inp tail vss nch</text><text x="930" y="138" font-family="Iosevka, 'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="24" fill="#4FD1E8" fill-opacity="0.37">M2 out+ inn tail vss nch</text><text x="930" y="176" font-family="Iosevka, 'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="24" fill="#4FD1E8" fill-opacity="0.32">*@ match m1 m2</text><text x="930" y="214" font-family="Iosevka, 'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="24" fill="#4FD1E8" fill-opacity="0.27">*@ flow inp inn -> out</text><path d="M930 266 H1000 V240 H1070 M1070 266 H1140 V232 H1200 M1200 266 H1244" fill="none" stroke="#EAF1FA" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"  stroke-opacity="0.16"/><circle cx="1000" cy="266" r="6" fill="#EAF1FA" fill-opacity="0.2"/><circle cx="1140" cy="266" r="6" fill="#EAF1FA" fill-opacity="0.2"/>
+<g transform="translate(36 32)"><g fill="none" stroke="#EAF1FA" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" >
+  <path d="M60 100 H106"/>
+  <path d="M60 156 H106"/>
+  <path d="M84 100 V62 H112"/>
+  <path d="M172 62 H200 V128"/>
+  <path d="M182 128 H210"/>
+  <path d="M92 156 V196"/>
+  <path d="M78 196 H106 M84 206 H100 M90 216 H94" stroke-width="6"/>
+</g>
+<path d="M112 62 L118 50 L130 74 L142 50 L154 74 L166 50 L172 62" fill="none" stroke="#4FD1E8" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M106 82 L106 174 L182 128 Z" fill="#4FD1E8" stroke="#4FD1E8" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"  fill-opacity="0.14"/>
+<g fill="none" stroke="#EAF1FA" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" >
+  <path d="M116 104 H130"/>
+  <path d="M116 152 H130 M123 145 V159"/>
+</g>
+<g fill="#EAF1FA">
+  <circle cx="84" cy="100" r="7"/>
+  <circle cx="200" cy="128" r="7"/>
+</g>
+<g fill="#0F1A2C" stroke="#4FD1E8" stroke-width="5">
+  <circle cx="52" cy="100" r="8"/>
+  <circle cx="52" cy="156" r="8"/>
+  <circle cx="216" cy="128" r="8"/>
+</g></g>
+<text x="318" y="172" font-family="Iosevka, 'DejaVu Sans Mono', 'Liberation Mono', monospace" font-weight="800" font-size="108" fill="#EAF1FA">cktImg</text>
+<rect x="322" y="198" width="72" height="6" rx="3" fill="#4FD1E8"/>
+<text x="322" y="246" font-family="'DejaVu Sans', 'Liberation Sans', Arial, sans-serif" font-size="30" fill="#8FA3BD">Draw a SPICE netlist as a schematic</text>
+</svg>
