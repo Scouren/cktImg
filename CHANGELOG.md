@@ -2,16 +2,17 @@
 
 What changed for someone drawing netlists with cktImg. Newest first.
 
-## 3.0.0 (2026-11-29)
+## 0.1.0 (2026-11-29)
 
-A new cktImg: a pure Python package (standard library only, Python 3.10 or newer) that draws
-a SPICE deck from four kinds of statement. It replaces the Zig engine of 1.0.0 to 2.1.0
-entirely; nothing of that line's API, binaries or steering verbs remains.
+The first release of the pure Python cktImg (standard library only, Python 3.10 or newer),
+which draws a SPICE deck from four kinds of statement. It is a rewrite, not a continuation:
+the tags v1.0.0 to v2.1.0 belong to the retired Zig engine line, and nothing of that line's
+API, binaries or steering verbs remains.
 
-Breaking:
+Compared with the Zig engine:
 
-- The Zig engine, its C ABI, `cktimg-json`, `cktimg-tex`, `cktimg.wasm`, the LaTeX package and
-  the `*@` steering rungs are gone.
+- Its C ABI, `cktimg-json`, `cktimg-tex`, `cktimg.wasm`, the LaTeX package and the `*@`
+  steering rungs are gone.
 - The input is a deck plus `net`, `stage`, `match` and `flow` statements, in a file of their
   own or behind `*@` in the deck. No statement takes a coordinate, a row, a rotation or a wire
   path.
@@ -37,7 +38,8 @@ Added:
 - E, G, S and T with four nodes are blocks of four pins; W is a switch.
 - The corpus sweep (`tools/corpus.py`) and the gallery golden (`tools/gallery.py --check`).
 
-## 2.1.0 and earlier
+## The retired Zig engine (v1.0.0 to v2.1.0)
 
-Versions 1.0.0 to 2.1.0 were the Zig engine. Their notes are in `CHANGELOG.md` at the tag
+The tags v1.0.0 to v2.1.0 are the earlier Zig engine, whose history this repository no longer
+continues. Their notes are in `CHANGELOG.md` at the tag
 [v2.1.0](https://github.com/Scouren/cktImg/blob/v2.1.0/CHANGELOG.md).

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cktimg"
-version = "3.0.0"
+version = "0.1.0"
 description = "cktImg: draw a SPICE netlist as a schematic from what you say the circuit is"
 requires-python = ">=3.10"
 dependencies = []
