@@ -158,9 +158,11 @@ def _esc(text):
     return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
-def _marker(m, out):
+def _marker(m, out, negative=()):
     x, y = m["at"]
-    if m["kind"] == "ground":
+    if m["kind"] == "ground" and m["net"] in negative:     # a negative supply: a bar with its name under it
+        _emit([("L", 0, 0, 0, 5), ("L", -8, 5, 8, 5), ("t", 0, 14, m["name"], "middle")], x, y, out)
+    elif m["kind"] == "ground":
         _emit([("L", 0, 0, 0, 5), ("L", -8, 5, 8, 5), ("L", -5, 9, 5, 9), ("L", -2, 13, 2, 13)], x, y, out)
     elif m["kind"] == "supply":
         _emit([("L", 0, 0, 0, -5), ("L", -8, -5, 8, -5), ("t", 0, -9, m["name"], "middle")], x, y, out)
@@ -177,9 +179,10 @@ def _name(name, x, y, side, out):
         _emit([("T", 0, -7 if ey < 0 else 16, name, "middle")], x, y, out)
 
 
-def render_svg(schema, c=None):
+def render_svg(schema, c=None, negative=()):
     """-> the drawing as an SVG document. `c`, the `Ckt` of the schema, is read from it when not given
-    (the schema `place` returns is all a caller keeps)."""
+    (the schema `place` returns is all a caller keeps). A ground net in `negative` (a negative
+    supply, -VSS) is drawn as a bar with its name instead of the ground symbol."""
     if c is None:
         from .circuit import Ckt
         c = Ckt(schema)
@@ -203,7 +206,7 @@ def render_svg(schema, c=None):
     for x, y in schema["junctions"]:
         body.append('<circle cx="%g" cy="%g" r="2.6" fill="#111"/>' % (x, y))
     for m in schema["markers"]:
-        _marker(m, body)
+        _marker(m, body, negative)
     for l in schema["labels"]:
         _name(l["name"], l["at"][0], l["at"][1], l.get("side", [0, -1]), body)
     xs += [p[0] for d in schema["devices"] for p in d["terminals"].values()] + [m["at"][0] for m in schema["markers"]] + [l["at"][0] for l in schema["labels"]]

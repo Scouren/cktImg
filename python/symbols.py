@@ -32,6 +32,10 @@ def block_sides(dev):
         sides["left"].sort(key=lambda p: dev.sides[p][1] != "-")     # the inverting input on top
         sides["right"].sort(key=lambda p: dev.sides[p][1] != "+")    # the output in phase with it beside it
         return sides
+    if dev.type in ("hierarchical-symbol-vcvs", "hierarchical-symbol-vccs"):    # controlled source: control in, output out
+        for p in dev.nets:
+            sides["left" if p.startswith("c") else "right"].append(p)
+        return sides
     for p in dev.nets:
         if BLOCK_OUT.match(p):
             sides["right"].append(p)

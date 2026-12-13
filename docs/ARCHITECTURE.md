@@ -22,7 +22,10 @@ is plain data between stages; no stage calls back into an earlier one.
 | 10 | `gates.check` | the finished schema | what makes the drawing illegal (nothing, for a legal one) |
 
 `render.render_svg` and `report.read_back` turn the result into an SVG and into the text an
-agent reads. `__main__.py` is the command line around `draw`.
+agent reads. `__main__.py` is the command line around `draw`. `cadence` turns a placement drawn
+with Virtuoso's symbols into a Virtuoso plan (and Virtuoso's geometry into a `symbols` table).
+A `mirror` line makes `place.place` hand over to `halves.halves`: the circuit without the lower
+stage is placed by `place.place`, then the lower stage is added as its image.
 
 Placement is itself a small spine, in `place.place`: rows (`rows.assign_rows`), columns and
 bands (`columns.assign_columns`, with the mirrored groups in `axes.Axes`), gate sides, then
@@ -71,6 +74,7 @@ contract ──> view, circuit, defaults          defaults ──> circuit
 place ──> rows, columns, symbols              columns ──> axes, symbols
 symbols ──> custom                            circuit ──> custom      resolve ──> circuit, custom
 route ──> maze, symbols                       boxes ──> gates, symbols
+halves ──> place, circuit, contract, symbols  cadence ──> custom, resolve
 judge ──> contract, controls, geom, circuit   gates ──> symbols
 render ──> symbols                            report (reads a Result)
 ```

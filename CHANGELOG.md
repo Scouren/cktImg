@@ -2,6 +2,18 @@
 
 What changed for someone drawing netlists with cktImg. Newest first.
 
+## Unreleased (ece636)
+
+- `devices` classes `switch` (channel wired, clock and the rest named; labelled by its clock),
+  `opamp` (fully differential, pins by role) and `block` (pin sides by role); an op-amp found
+  by name may have two outputs; controlled sources take their control pair on the left.
+- `captions=` on `draw`/`place`: small text under a device's name, with column room.
+- `mirror <stage a> <stage b>` (M5): a differential path's lower half as the upper one's image.
+- Wiring: two pins of a named net facing each other a short clear run apart share one wire
+  and one name; a net with a body terminal names every wired piece of it.
+- `cadence.py`: Virtuoso symbol geometry in, Virtuoso plan out, nets read back.
+- `render_svg(negative=)`: a negative supply drawn as a named bottom rail.
+
 ## 0.1.3 (2026-11-30)
 
 Fixed:

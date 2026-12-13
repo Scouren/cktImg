@@ -16,7 +16,8 @@ A plan is plain data, all lengths in user units:
     instances  [{name, lib, cell, view, origin [x, y], orient, pins {terminal: [x, y]}, nets {terminal: net}}]
     wires      [{net, points [[x, y], [x, y]]}]   one straight piece each, split wherever anything
                joins it, so every connection is an end on an end or on a pin
-    pins       [{name, direction input|output|inputOutput, at, side [dx, dy]}]: the cell's ports
+    pins       [{name, direction input|output|inputOutput, at, side [dx, dy], stub}]: the cell's ports,
+               one a net (a net drawn with its name at several places has its other ones as labels)
     labels     [{net, at, side, kind supply|ground|name|bare, stub [x, y] or None}]: a net joined by
                name: a rail symbol, a name, a body terminal. `stub` is the end of the short wire to
                draw from `at` for a label that sits on no wire
@@ -150,12 +151,14 @@ def export(placement, symbols):
         lib, cell, view = sym["cell"]
         plan["instances"].append({"name": d["name"], "lib": lib, "cell": cell, "view": view, "origin": origin,
                                   "orient": o, "pins": pins, "nets": nets})
-    ports = set(placement.get("ports") or ())
+    ports = set(placement.get("ports") or ())         # a flow's end that is no port of the cell (a testbench's output) is a name
     for m in placement["markers"]:
         side = [m["side"][0], -m["side"][1]] if m.get("side") else ([0, 1] if m["kind"] == "supply" else [0, -1])
-        if m["kind"] == "port":
+        if m["kind"] == "port" and m["net"] in ports and m["net"] not in {p["name"] for p in plan["pins"]}:
             plan["pins"].append({"name": m["net"], "direction": DIRECTION.get(m.get("direction"), "inputOutput"),
                                  "at": at(m["at"]), "side": side})
+        elif m["kind"] == "port":                     # one pin a net: its other ports are names
+            plan["labels"].append({"net": m["net"], "at": at(m["at"]), "side": side, "kind": "name"})
         else:
             plan["labels"].append({"net": m["net"], "at": at(m["at"]), "side": side, "kind": m["kind"]})
         points.add(tuple(at(m["at"])))
@@ -172,12 +175,6 @@ def export(placement, symbols):
             inner = sorted((p for p in points if _inside(p, a, b)), key=lambda p: abs(p[0] - a[0]) + abs(p[1] - a[1]))
             chain = [a] + [list(p) for p in inner] + [b]
             plan["wires"] += [{"net": w["net"], "points": [p, q]} for p, q in zip(chain, chain[1:])]
-    pinned = {p["name"] for p in plan["pins"]}
-    for net in sorted(ports - pinned):                # a rail or a named net that is a port: its first label is its pin
-        first = next((l for l in plan["labels"] if l["net"] == net), None)
-        if first is not None:
-            plan["labels"].remove(first)
-            plan["pins"].append({"name": net, "direction": "inputOutput", "at": first["at"], "side": first["side"]})
     on_wire = {tuple(p) for w in plan["wires"] for p in w["points"]}
     for l in plan["labels"] + plan["pins"]:
         l["stub"] = None if tuple(l["at"]) in on_wire else _stub(plan, l["at"], l["side"], s * PX)
@@ -193,6 +190,19 @@ def export(placement, symbols):
             side = _away(point, _box(d, s))
             plan["labels"].append({"net": net, "at": point, "side": side, "kind": "bare",
                                    "stub": _stub(plan, point, side, s * PX)})
+    pinned = {p["name"] for p in plan["pins"]}
+    xs = [q[0] for i in plan["instances"] for q in i["pins"].values()] or [0]
+    ys = [q[1] for i in plan["instances"] for q in i["pins"].values()] or [0]
+    spare = 0
+    for net in sorted(ports - pinned):                # a rail, a named net or a body's net that is a port: its first label is its pin
+        first = next((l for l in plan["labels"] if l["net"] == net), None)
+        if first is not None:
+            plan["labels"].remove(first)
+            plan["pins"].append({"name": net, "direction": "inputOutput", "at": first["at"], "side": first["side"], "stub": first["stub"]})
+        else:                                         # a port nothing inside uses: a pin of its own, left of the drawing
+            spare += 1
+            at = [min(xs) - 4 * float(pitch), max(ys) - 2 * spare * float(pitch)]
+            plan["pins"].append({"name": net, "direction": "inputOutput", "at": at, "side": [-1, 0], "stub": None})
     return plan
 
 
