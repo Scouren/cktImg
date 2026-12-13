@@ -98,15 +98,33 @@ def symbols_from(masters=None, instances=None, classes=None, grid=0.0625, target
                                 y=-int(Fraction(p["y"]).limit_denominator(10 ** 6) / pitch)) for p in s["pins"]]
             x0, y0, x1, y1 = [Fraction(v).limit_denominator(10 ** 6) / pitch for v in s["box"]]
             box = [min(x0, x1), -max(y0, y1), max(x0, x1), -min(y0, y1)]
-            for p in sym["pins"]:                     # a wired pin inside the box (Virtuoso's box holds the labels): its edge comes to it
-                x, y = p["x"], p["y"]
-                if not p.get("hidden") and box[0] < x < box[2] and box[1] < y < box[3]:
-                    gaps = {0: x - box[0], 2: box[2] - x, 1: y - box[1], 3: box[3] - y}
-                    side = min(sorted(gaps), key=lambda k: gaps[k])
-                    box[side] = x if side in (0, 2) else y
+            wired = [(p["x"], p["y"]) for p in sym["pins"] if not p.get("hidden")]
+            if any(box[0] < x < box[2] and box[1] < y < box[3] for x, y in wired):
+                box = _pin_box(wired)                 # Virtuoso's box holds the labels: the wired pins' own box
             sym["box"] = [float(v) for v in box]
             out[tname][key] = sym
     return out
+
+
+def _pin_box(pts):
+    """The box of the wired pins (pitch units, y down), every pin on an edge and none on a corner:
+    a flat axis opens by one pitch each way; a corner pin that shares its column with another pin
+    (a MOS drain over its source) belongs to the top or bottom edge, so that column's side moves
+    out one pitch, else its row's side does (a PDK MOS: G left, D top, S bottom)."""
+    x0, x1 = min(x for x, _ in pts), max(x for x, _ in pts)
+    y0, y1 = min(y for _, y in pts), max(y for _, y in pts)
+    if x0 == x1:
+        x0, x1 = x0 - 1, x1 + 1
+    if y0 == y1:
+        y0, y1 = y0 - 1, y1 + 1
+    box = [x0, y0, x1, y1]
+    for x, y in pts:
+        if x in (box[0], box[2]) and y in (box[1], box[3]):
+            if sum(1 for q in pts if q[0] == x) > 1:
+                box[2 if x == box[2] else 0] += 1 if x == box[2] else -1
+            else:
+                box[3 if y == box[3] else 1] += 1 if y == box[3] else -1
+    return box
 
 
 # ------------------------------------------------------------------------------------------ plan out
