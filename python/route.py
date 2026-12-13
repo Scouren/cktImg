@@ -147,6 +147,36 @@ def _name_at(c, schema, maze, net, x, y, ex, ey):
         schema["labels"].append({"net": net, "name": net, "at": [px, py], "side": [ex, ey]})
 
 
+def _facing(c, schema, maze, net, pins):
+    """Two pins of a net drawn by name that face each other on one level, a short clear run
+    apart (a bias mirror's two gates): one wire between them, the name once over its middle.
+    Two names would meet head on there. -> the (device, pin) pairs so joined"""
+    done = set()
+    for a in sorted(pins, key=lambda t: (t[1], t[0])):
+        b = next((t for t in pins if t[1] == a[1] and t[2] == -1 and 0 < t[0] - a[0] <= 120), None) if a[2] == 1 else None
+        if b is None or {(a[4].name, a[5]), (b[4].name, b[5])} & done:
+            continue
+        y, mid = a[1], (a[0] + b[0]) // 2 // CELL * CELL
+        run = [(x, y) for x in range(a[0] + CELL, b[0], CELL)]
+        box = _snap(symbols.text_box(mid, y - STUB, 0, -1, net))
+        clear = [(mid, y - d) for d in range(CELL, STUB + 1, CELL)] + \
+            [(i, j) for i in range(box[0], box[2] + 1, CELL) for j in range(box[1], box[3] + 1, CELL)]
+        if not all(maze.free(*q) for q in run + clear):
+            continue
+        maze.lay(net, [(a[0], y), (b[0], y)])
+        maze.lay(net, [(mid, y), (mid, y - STUB)])
+        maze.block(*box)
+        schema["wires"].append({"net": net, "segments": [[[a[0], y], [b[0], y]], [[mid, y], [mid, y - STUB]]]})
+        schema["junctions"].append([mid, y])
+        if net in c.port_nets:
+            schema["markers"].append({"kind": "port", "type": "port", "name": net, "direction": "passive",
+                                      "at": [mid, y - STUB], "net": net, "side": [0, -1]})
+        else:
+            schema["labels"].append({"net": net, "name": net, "at": [mid, y - STUB], "side": [0, -1]})
+        done |= {(a[4].name, a[5]), (b[4].name, b[5])}
+    return done
+
+
 def _flow_ends(k):
     """({input net: devices it feeds}, {output net: devices it leaves}) from the F2 relations."""
     ins, outs = {}, {}
@@ -288,6 +318,8 @@ def route(c, k, schema, groups=()):
                       (d["x"] + t[2]) // CELL * CELL, (d["y"] + t[3]) // CELL * CELL, OVER_TEXT)
     named = {n for n, r in k.view.k.roles.items() if r in ("bias", "clock")}
     band = {d["name"]: d.get("band", 0) for d in schema["devices"]}
+    bare = {n for d in schema["devices"] for n in (d.get("bare") or {}).values()}     # a body's net: named, so its wire is too
+    bare |= {d["nets"]["B"] for d in schema["devices"] if d["type"] in ("nmos", "pmos") and d["nets"].get("B")}
     pieces, net_of = _split(c, k, terms, named, band)
     for key, pins in pieces.items():
         for x, y, ex, ey, v, p in pins:
@@ -296,8 +328,10 @@ def route(c, k, schema, groups=()):
     _rails(c, k, schema, maze, terms, band)
     drawn = _cross_pairs(c, k, schema, maze, terms, key_at)   # each X is one crossing the maze does not see
     for net in sorted(named):
+        joined = _facing(c, schema, maze, net, terms.get(net, ()))
         for x, y, ex, ey, v, p in terms.get(net, ()):
-            _name_at(c, schema, maze, net, x, y, ex, ey)
+            if (v.name, p) not in joined:
+                _name_at(c, schema, maze, net, x, y, ex, ey)
     ins, outs = _flow_ends(k)
     wired = sorted(key for key in pieces if net_of[key] not in k.view.rails and net_of[key] not in named)
     cut = collections.Counter(net_of[key] for key in wired)
@@ -334,7 +368,7 @@ def route(c, k, schema, groups=()):
             where = ", ".join("%s.%s" % (t[4].name, t[5]) for t in lost) or "its port"
             notes.append("net %s: %d of its %d terminals joined by name, no clear path for a wire (%s)"
                          % (net, sum(len(g) for g in parts[1:]), len(points[key]), where))
-        if len(parts) > 1 or cut[net] > 1:
+        if len(parts) > 1 or cut[net] > 1 or (net in bare and port_at.get(key) is None):
             for g in parts:
                 if port_at.get(key) not in g:          # the port already names its piece
                     _name_piece(c, schema, maze, key, net, g, by_point)

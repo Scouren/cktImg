@@ -419,6 +419,13 @@ def _room(c, k, gate):
         px = -(-px // 10) * 10
         if px > 0:
             out[name] = (px, 0) if gate[name] == "left" else (0, px)
+    for v in c.devs:                                  # a caption wider than a name: room on the side the name is written
+        if v.kind == "t" and v.name in gate and v.caption:
+            t = symbols.label_box(v, {"upright": True, "gate": gate[v.name]})
+            more = -(-max(0, t[2] - t[0] - 30) // 10) * 10
+            if more:
+                l, r = out.get(v.name, (0, 0))
+                out[v.name] = (l, max(r, more)) if gate[v.name] == "left" else (max(l, more), r)
     for v in c.devs:                                  # a caller's symbol wider than the built-in 40 px asks for the difference both sides
         if v.sym is not None and v.kind != "blk":
             more = -(-max(0, max(-v.sym.box[0], v.sym.box[2], -v.sym.box[1], v.sym.box[3]) - 20) // 10) * 10

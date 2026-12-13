@@ -74,6 +74,19 @@ or more are copies in a row. List each stage's devices in corresponding order.
 Parts that lie flat (series parts, switches) and blocks are not promised a row by `match`:
 they follow the pins they feed.
 
+### `mirror <stage a> <stage b>` (a differential path: one half above, its image below)
+
+The second stage is drawn as the image of the first below one level axis (M5): the + half of
+a fully differential switched-capacitor circuit above its op-amp, the - half mirrored under
+it. List both stages' devices in corresponding order. The axis is the middle of the pins a
+shared device has on a net and on that net's image (the op-amp's two inputs), so the drawing
+without stage b is placed first and b is added as its image. A part that hangs to a rail keeps
+its turn and hangs from the image of its wire; a flat part's name goes under it; a two-pin part
+outside both stages on a net that is its own image (a resistor to a common-mode level) lies
+flat on the axis, and a block outside both on a net and its image (a CMFB) is centred on it.
+A part whose image is taken moves down and the read-back says so. Refused, with a note, unless
+both names are stages of the same kinds of device in the same order.
+
 ## 4. `flow <a> -> <b> -> <c> ...` (which way the signal goes)
 
 Each element is one or more devices or stages, taken as a group; the first and the last may
@@ -186,9 +199,23 @@ as that device, each node on the pin its
 resistor, capacitor or inductor takes the first two nodes that are no body), whatever order
 the terminals come in. A terminal beyond those whose role is `bulk`, `body`, `substrate`,
 `well` or `shield` is a body: it is named, never placed or wired, and comes back in the
-device's `nets` and `terminals` under the terminal's name. Any other master is a block. `tags` are kept on the device; those in `rvt lvt hvt
+device's `nets` and `terminals` under the terminal's name. Three classes take their pins by role too. `switch`: the two terminals whose role is `a`, `b`
+or `channel` are the channel, drawn with the switch symbol; every other terminal (its clock,
+the clock's complement, a driver's supply) is a body: named, never wired. Its label is the net
+of its `clock` role (`clk`, `phase`, `control`; else `clock_b`), with its name small under it.
+`opamp` (fully differential too): `inp`/`in+`, `inn`/`in-` on the left (the inverting one on
+top), `out`, `outp`/`out+`, `outn`/`out-` on the right (the one in phase with the top input on
+top), `supply` and `cmfb` on top, `ground` and any other role at the bottom, each named inside
+the triangle when its net has another name; a body role is a body. `block`: a box with each pin
+on the side its role says (`left right top bottom`, or the op-amp roles). An op-amp found by
+name may have two outputs. Any other master is a block. `tags` are kept on the device; those in `rvt lvt hvt
 slvt sram thick_ox finfet` are drawn as a small text badge by its name (class `badge` in
 the SVG; the badge is not geometry), and no other tag is.
+
+**`captions`**: `{device name: text or [lines]}`, written small under the device's name (a
+value, a size) and given room beside a transistor's column; a switch's caption replaces its
+clock as its label. Text only, never geometry. `render_svg(schema, negative=nets)` draws those
+ground nets as a named bottom rail (a negative supply) instead of the ground symbol.
 
 **`symbols`**: plain data, `{"unit": int, "masters": {master: Symbol}, "classes": {cls: Symbol},
 "instances": {device name: Symbol}}` (each table optional), a Symbol being `{"pins": [{"name",
@@ -328,3 +355,22 @@ The same circuit around one axis (pair in the middle, branches flanking it):
 
 The decks in `tests/decks/` carry their statements inline; `docs/gallery/` holds what each
 draws.
+
+## 6. Virtuoso: `cktimg.cadence`
+
+    table = cadence.symbols_from(masters=..., instances=..., classes=..., grid=0.0625)
+    placement, report = place(deck, statements, devices=devices, symbols=table)
+    plan = cadence.export(placement, table)
+    assert cadence.verify(plan) == []
+
+`symbols_from` takes Virtuoso's symbol geometry (pin centres and bBox, user units, y up; any
+other key, such as `"cell": [lib, cell, view]`, is kept) and returns a `symbols` table whose
+pitch is the coarsest multiple of the grid that keeps every pin on it (one pitch is 10 px).
+A pin off the grid raises ValueError naming it. A pin marked `hidden` (a body, a switch's
+clock) is never wired; the box, which in Virtuoso also holds the labels, is cut back to every
+other pin inside it. `export` turns a placement drawn with that table into plain data in user
+units: instances (origin and orient, `R0 R90 R180 R270 MY MX MYR90 MXR90`, found by comparing
+cktImg's turn with Virtuoso's matrices through the flip of y), wires split so every joint is an
+end, the cell's pins (one a net), and net labels (rails, names, bodies; each with a stub when it
+sits on no wire). Every pin of every instance is checked against the drawing's `terminals`.
+`verify` reads the plan's nets back from its geometry and names alone, as Virtuoso would.
