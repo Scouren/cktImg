@@ -116,9 +116,10 @@ def symbols_from(masters=None, instances=None, classes=None, grid=0.0625, target
 
 def _pin_box(pts):
     """The box of the wired pins (pitch units, y down), every pin on an edge and none on a corner:
-    a flat axis opens by one pitch each way; a corner pin that shares its column with another pin
-    (a MOS drain over its source) belongs to the top or bottom edge, so that column's side moves
-    out one pitch, else its row's side does (a PDK MOS: G left, D top, S bottom)."""
+    a flat axis opens by one pitch each way. A corner pin is a side pin (a generated cell symbol:
+    inputs in a column on the left, outputs on the right), so the top or bottom moves out one pitch;
+    unless its column is only pins at the top and bottom (a PDK MOS: D over S, G left), then that
+    column's side moves out instead."""
     x0, x1 = min(x for x, _ in pts), max(x for x, _ in pts)
     y0, y1 = min(y for _, y in pts), max(y for _, y in pts)
     if x0 == x1:
@@ -128,7 +129,8 @@ def _pin_box(pts):
     box = [x0, y0, x1, y1]
     for x, y in pts:
         if x in (box[0], box[2]) and y in (box[1], box[3]):
-            if sum(1 for q in pts if q[0] == x) > 1:
+            col = [q for q in pts if q[0] == x]
+            if len(col) > 1 and all(q[1] in (box[1], box[3]) for q in col):
                 box[2 if x == box[2] else 0] += 1 if x == box[2] else -1
             else:
                 box[3 if y == box[3] else 1] += 1 if y == box[3] else -1
