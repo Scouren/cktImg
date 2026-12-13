@@ -129,5 +129,76 @@ class Plan(unittest.TestCase):
             cadence.export(p, self.t)
 
 
+def _meet(a, b):
+    return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
+
+
+class Clear(unittest.TestCase):
+    """A symbol's `clear` (the labels Virtuoso writes by it): no other symbol stands in it.
+    Oracle: the clear box turned by the test's own Virtuoso orients onto each instance's origin."""
+    WIDE = [-0.375, -1.0, 1.5, 0.4375]           # parameters hanging below and right of the transistor
+
+    def boxes(self, clear):
+        fet = dict(FET, clear=clear) if clear else FET
+        cell = lambda c: ["lib", c, "symbol"]
+        t = cadence.symbols_from(masters={"nfet": dict(fet, cell=cell("nfet")), "pfet": dict(fet, cell=cell("pfet")),
+                                          "sw": dict(SWS, cell=cell("sw"))}, classes={"res": dict(RES, cell=cell("res"))})
+        p, rep = place(DECK + "M3 out2 in out 0 nfet\nM4 out2 in vdd vdd pfet\n", "net vdd : supply\nnet vss : ground\nnet phi phib : clock",
+                       devices=DEVICES, symbols=t)
+        plan = cadence.export(p, t)
+        self.assertEqual(cadence.verify(plan), [])
+        out = {}
+        for i in plan["instances"]:
+            if i["cell"] in ("nfet", "pfet"):
+                pts = [VIRTUOSO[i["orient"]](x, y) for x in (self.WIDE[0], self.WIDE[2]) for y in (self.WIDE[1], self.WIDE[3])]
+                xs, ys = [i["origin"][0] + q[0] for q in pts], [i["origin"][1] + q[1] for q in pts]
+                out[i["name"]] = (min(xs), min(ys), max(xs), max(ys))
+        return out, rep
+
+    def test_the_writing_of_two_transistors_does_not_meet_with_clear(self):
+        boxes, rep = self.boxes(self.WIDE)
+        self.assertTrue(rep["legal"], rep["findings"])
+        names = sorted(boxes)
+        self.assertFalse([(a, b) for k, a in enumerate(names) for b in names[k + 1:] if _meet(boxes[a], boxes[b])])
+
+    def test_without_clear_the_same_writing_meets(self):
+        boxes, rep = self.boxes(None)
+        names = sorted(boxes)
+        self.assertTrue([(a, b) for k, a in enumerate(names) for b in names[k + 1:] if _meet(boxes[a], boxes[b])])
+
+    def test_a_bad_clear_is_refused(self):
+        with self.assertRaisesRegex(ValueError, "clear"):
+            place(".model nch nmos\nM1 out in 0 0 nch\n", symbols={"unit": 4, "masters": {"nch": dict(FET, clear=[0, 1])}})
+
+
+class Art(unittest.TestCase):
+    """`art`: the built-in symbol in user units. Oracle: the drawing's own terminals (px, y down,
+    10 px a grid step) against the pins art gives, for an op-amp and a switch at scale 1.5."""
+    def test_the_pins_are_the_drawings_terminals_in_user_units(self):
+        devs = dict(DEVICES, oa=Dev("opamp", "", ("ip", "im", "o"), ("inp", "inn", "out"), ()))
+        p, rep = place(".subckt oa ip im o\n.ends\nX1 a b c oa\nX2 c d e f sw\n", devices=devs)
+        for name, scale in (("X1", 1), ("X2", 1.5)):
+            d = next(d for d in p["devices"] if d["name"] == name)
+            a = cadence.art(p, name, scale=scale)
+            got = {q["name"]: (q["x"], q["y"]) for q in a["pins"]}
+            want = {k: ((x - d["x"]) * 0.00625 * scale, -(y - d["y"]) * 0.00625 * scale) for k, (x, y) in d["terminals"].items()
+                    if k.lower() in {q.lower() for q in got} or k in got}
+            self.assertTrue(want)
+            for k, v in want.items():
+                self.assertAlmostEqual(got[k][0], v[0]); self.assertAlmostEqual(got[k][1], v[1])
+            self.assertTrue(any(s["kind"] in ("polygon", "line") for s in a["shapes"]))
+            self.assertFalse([s for s in a["shapes"] if s["kind"] == "text" and s["text"] == name])
+
+    def test_its_shapes_are_drawn_in_the_svg_of_a_plan_made_with_it(self):
+        from cktimg import render_svg
+        p, rep = place(".subckt oa ip im o\n.ends\nX1 a b c oa\n", devices=dict(DEVICES, oa=Dev("opamp", "", ("ip", "im", "o"), ("inp", "inn", "out"), ())))
+        a = cadence.art(p, "X1")
+        t = cadence.symbols_from(masters={"oa": dict(a, cell=["lib", "oa", "symbol"])})
+        p2, rep2 = place(".subckt oa ip im o\n.ends\nX1 a b c oa\n", devices=dict(DEVICES, oa=Dev("opamp", "", ("ip", "im", "o"), ("inp", "inn", "out"), ())), symbols=t)
+        self.assertEqual(p2["devices"][0]["symbol_from"], "master")
+        self.assertIn("<polygon", render_svg(p2))
+        self.assertEqual(cadence.verify(cadence.export(p2, t)), [])
+
+
 if __name__ == "__main__":
     unittest.main()

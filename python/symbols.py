@@ -13,7 +13,7 @@ the edge of the box. `stamp` writes a placement into the drawing schema.
 """
 import re
 from .circuit import BLOCK_OUT
-from .custom import TURNS, apply
+from .custom import TURNS, apply, turn_box, turn_shapes
 
 UNIT, GRID = 40, 10
 TEXT = 7           # px of width a character of a name takes
@@ -129,6 +129,48 @@ def body(dev, o):
         hw, hh = block_size(dev)
         return (-hw, -hh, hw, hh)
     return (-10, -20, 10, 20) if o["upright"] else (-20, -10, 20, 10)
+
+
+def _base(dev, o):
+    return {} if dev.kind == "blk" else _pins(dev, o)
+
+
+def reach(dev, o):
+    """(x0, y0, x1, y1): the box no other symbol may come into: the body, and with a caller's
+    `clear` (the writing its own tool puts by the symbol: parameters, names) that too. Wires
+    may cross the writing (`route` makes them pay for it); symbols stand clear of it."""
+    b = body(dev, o)
+    if dev.sym is None or dev.sym.clear is None:
+        return b
+    c = turn_box(dev.sym.matrix(_base(dev, o)), dev.sym.clear)
+    return (min(b[0], c[0]), min(b[1], c[1]), max(b[2], c[2]), max(b[3], c[3]))
+
+
+def room(dev, gate=None):
+    """(px, px): the clear space a caller's symbol asks for left and right of its column, more
+    than the built-in 40 px: the difference both sides; with its writing (`clear`), for a
+    transistor whose gate looks `gate`, what the symbol and writing take on each side (it
+    stands 10 px off its column, its channel on the column)."""
+    x0, y0, x1, y1 = dev.sym.outer
+    more = [-(-max(0, max(-x0, x1, -y0, y1) - 20) // 10) * 10] * 2
+    if dev.sym.clear is not None and dev.kind == "t" and gate in ("left", "right"):
+        r, shift = reach(dev, {"upright": True, "gate": gate}), -10 if gate == "left" else 10
+        more = [-(-max(0, -(r[0] + shift) - 20) // 10) * 10, -(-max(0, r[2] + shift - 20) // 10) * 10]
+    return tuple(more)
+
+
+def writing(dev, o):
+    """The caller's `clear` as it stands in this orientation, or None."""
+    if dev.sym is None or dev.sym.clear is None:
+        return None
+    return turn_box(dev.sym.matrix(_base(dev, o)), dev.sym.clear)
+
+
+def drawing(dev, o):
+    """The caller's own drawing of the symbol (`shapes`) in this orientation, or None."""
+    if dev.sym is None or not dev.sym.shapes:
+        return None
+    return turn_shapes(dev.sym.matrix(_base(dev, o)), dev.sym.shapes)
 
 
 def label(dev, o):

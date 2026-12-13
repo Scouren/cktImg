@@ -3,6 +3,7 @@
     symbols_from(masters=, instances=, classes=, grid=)   Virtuoso symbol geometry -> a `symbols` table
     export(placement, symbols)                             a placement drawn with that table -> a plan
     verify(plan)                                           -> findings: the plan's nets read back from its geometry
+    art(placement, name, grid=, scale=)                    a device's built-in symbol in user units, to draw in Virtuoso
 
 Virtuoso's frame: user units (a schematic grid of 0.0625 by default), y up, an instance stood
 by its origin and one of eight orients. R90 turns a quarter counter-clockwise; MY mirrors x,
@@ -26,7 +27,7 @@ Junction dots are left to Virtuoso.
 import math
 from fractions import Fraction
 from .custom import TURNS, apply
-from .resolve import check as check_symbols, class_of
+from .resolve import check as check_symbols, class_of, scale_shapes
 
 UNIT = 4           # cktImg's `unit` for the tables built here: one pitch is 10 px
 PX = 10            # px per pitch
@@ -61,7 +62,10 @@ def _units(v, grid):
 def symbols_from(masters=None, instances=None, classes=None, grid=0.0625, target=40):
     """A cktImg `symbols` table from Virtuoso geometry. Each table maps a key to {"pins": [{"name",
     "x", "y", "hidden"?}], "box": [x0, y0, x1, y1]} in user units, y up, the pin centres as
-    Virtuoso has them; any other key (a cell [lib, cell, view]) is kept. Mark a pin that is never
+    Virtuoso has them; optional "clear" [x0, y0, x1, y1], the box its labels take (the
+    parameters and names Virtuoso writes by an instance: other symbols are placed clear of it),
+    and "shapes" (see `art`), its drawing for the SVG; any other key (a cell [lib, cell, view])
+    is kept. Mark a pin that is never
     wired (a body, a switch's clock) `hidden`: the box, which in Virtuoso also holds the labels,
     is cut back to every other pin that lies inside it, one edge to each. Every pin must lie on
     `grid`: one that does not raises ValueError naming it. The pitch is the coarsest multiple of
@@ -93,7 +97,7 @@ def symbols_from(masters=None, instances=None, classes=None, grid=0.0625, target
     for tname, table in tables.items():
         out[tname] = {}
         for key, s in table.items():
-            sym = {k: v for k, v in s.items() if k not in ("pins", "box")}
+            sym = {k: v for k, v in s.items() if k not in ("pins", "box", "clear", "shapes")}
             sym["pins"] = [dict(p, x=int(Fraction(p["x"]).limit_denominator(10 ** 6) / pitch),
                                 y=-int(Fraction(p["y"]).limit_denominator(10 ** 6) / pitch)) for p in s["pins"]]
             x0, y0, x1, y1 = [Fraction(v).limit_denominator(10 ** 6) / pitch for v in s["box"]]
@@ -111,6 +115,11 @@ def symbols_from(masters=None, instances=None, classes=None, grid=0.0625, target
                             side = min(sorted(gaps), key=lambda k: gaps[k])
                             box[side] = x if side in (0, 2) else y
             sym["box"] = [float(v) for v in box]
+            if s.get("clear") is not None:           # its writing: other symbols stand clear of it
+                c0, c1, c2, c3 = [Fraction(v).limit_denominator(10 ** 6) / pitch for v in s["clear"]]
+                sym["clear"] = [float(min(c0, c2)), float(-max(c1, c3)), float(max(c0, c2)), float(-min(c1, c3))]
+            if s.get("shapes"):
+                sym["shapes"] = scale_shapes(s["shapes"], 1 / float(pitch), flip=-1)
             out[tname][key] = sym
     return out
 
@@ -339,3 +348,54 @@ def verify(plan):
             found.append("nets %s and %s are joined" % (seen[r], net))
         seen.setdefault(r, net)
     return found
+
+
+# ------------------------------------------------------------------------------------------ built-in symbols out
+TEXT_H = 0.7       # a text's height, as a part of its font size
+
+
+def art(placement, name, grid=0.0625, scale=1):
+    """The built-in symbol a placed device was drawn with (a switch, an op-amp, a block...), in
+    Virtuoso's frame (user units, y up, the device's origin at 0, 0; one 10 px step is one
+    `grid`, times `scale`), so a caller can draw the same symbol in its tool:
+    -> {"pins": [{"name", "x", "y", "net"}], "box": [x0, y0, x1, y1], "shapes": [...]} (a pin named as
+    the device's terminal: D G S, a two-pin part's 1 2 or its card's names, a block's port); shapes as
+    `symbols_from` takes them: {"kind": "line"|"polygon", "points", "filled"?}, {"kind": "circle",
+    "at", "r", "filled"?}, {"kind": "text", "at" (its baseline point), "text", "anchor", "size"
+    (its height)}. The device's name and caption are left out: the tool writes its own.
+    Raises ValueError for a device drawn with a caller's symbol, or a pin that `scale` puts off the grid."""
+    from .circuit import Ckt
+    from . import render, symbols
+    c = Ckt(placement)
+    i = next(k for k, d in enumerate(placement["devices"]) if d["name"] == name)
+    d, v = placement["devices"][i], c.devs[i]
+    if v.sym is not None:
+        raise ValueError("%s is drawn with a caller's symbol, not a built-in one" % name)
+    o = d["orient"]
+    strokes = (render._transistor(v, o) if v.kind == "t" else render._block(v, o) if v.kind == "blk" else render._two_pin(v, o))
+    own = {v.name} | {t for t, _ in symbols.texts(v)}
+    k = Fraction(grid).limit_denominator(10 ** 6) * Fraction(scale).limit_denominator(10 ** 6) / PX
+    f = lambda x, y: [float(Fraction(x).limit_denominator(10 ** 6) * k), float(-Fraction(y).limit_denominator(10 ** 6) * k)]
+    shapes = []
+    for s in strokes:
+        if s[0] == "L":
+            shapes.append({"kind": "line", "points": [f(s[1], s[2]), f(s[3], s[4])]})
+        elif s[0] == "C":
+            shapes.append({"kind": "circle", "at": f(s[1], s[2]), "r": float(s[3] * k), "filled": bool(s[4])})
+        elif s[0] == "P":
+            shapes.append({"kind": "polygon" if s[2] else "line", "points": [f(x, y) for x, y in s[1]], "filled": bool(s[3])})
+        elif s[3] not in own:
+            size = 11 if s[0] == "T" else 8
+            shapes.append({"kind": "text", "at": f(s[1], s[2]), "text": s[3], "anchor": s[4], "size": round(size * TEXT_H * float(k), 6)})
+    keys = list(d["terminals"])
+    names = {"a": keys[0], "b": keys[1]} if v.kind not in ("t", "blk") else \
+        {p.lower(): p for p in keys} if v.kind == "blk" else {"d": "D", "g": "G", "s": "S"}
+    pins = []
+    for p, (x, y, ex, ey) in sorted(symbols.pins(v, o).items()):
+        if (Fraction(x) * Fraction(scale).limit_denominator(10 ** 6)) % PX or (Fraction(y) * Fraction(scale).limit_denominator(10 ** 6)) % PX:
+            raise ValueError("%s: pin %s lands off the grid at scale %s" % (name, p, scale))
+        px, py = f(x, y)
+        pins.append({"name": names.get(p, p), "x": px, "y": py, "net": v.net(p)})
+    x0, y0, x1, y1 = symbols.body(v, o)
+    (ax, ay), (bx, by) = f(x0, y0), f(x1, y1)
+    return {"pins": pins, "box": [min(ax, bx), min(ay, by), max(ax, bx), max(ay, by)], "shapes": shapes}
