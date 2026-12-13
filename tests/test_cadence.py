@@ -55,7 +55,19 @@ class Symbols(unittest.TestCase):
         self.assertEqual(t["unit"], 4)
         self.assertEqual({p["name"]: (p["x"], p["y"]) for p in t["masters"]["nfet"]["pins"]},
                          {"D": (1, -3), "G": (-3, 0), "S": (1, 3), "B": (2, 0)})
-        self.assertEqual(t["masters"]["nfet"]["box"], [-3, -3, 10, 3])        # the label room kept, the drain on the top edge
+        self.assertEqual(t["masters"]["nfet"]["box"], [-3, -3, 2, 3])         # the wired pins' box: G left, D top, S bottom
+
+    def test_the_gf22_mos_symbol_is_used(self):
+        """The real cmos22fdsoi lvtnfet_b symbol: G at the origin, D/B/S in a column 0.25 to its right,
+        a bBox that holds the parameter labels and so the pins."""
+        nfet = {"pins": [{"name": "D", "x": 0.25, "y": 0.1875}, {"name": "G", "x": 0.0, "y": 0.0},
+                         {"name": "S", "x": 0.25, "y": -0.1875}, {"name": "B", "x": 0.25, "y": 0.0, "hidden": True}],
+                "box": [-0.55625, -0.8625, 0.83125, 0.3]}
+        t = cadence.symbols_from(masters={"nch": nfet})
+        self.assertEqual(t["masters"]["nch"]["box"], [0, -3, 5, 3])
+        placement, report = place(".model nch nmos\nM1 out in 0 0 nch\n", symbols=t)
+        self.assertEqual(placement["devices"][0]["symbol_from"], "master")
+        self.assertTrue(report["legal"])
 
     def test_a_short_symbol_gets_a_finer_pitch(self):
         tiny = {"pins": [{"name": "a", "x": 0, "y": 0.25}, {"name": "b", "x": 0, "y": -0.25}], "box": [-0.125, -0.25, 0.125, 0.25]}

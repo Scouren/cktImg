@@ -100,7 +100,15 @@ def symbols_from(masters=None, instances=None, classes=None, grid=0.0625, target
             box = [min(x0, x1), -max(y0, y1), max(x0, x1), -min(y0, y1)]
             wired = [(p["x"], p["y"]) for p in sym["pins"] if not p.get("hidden")]
             if any(box[0] < x < box[2] and box[1] < y < box[3] for x, y in wired):
-                box = _pin_box(wired)                 # Virtuoso's box holds the labels: the wired pins' own box
+                pb = _pin_box(wired)                  # Virtuoso's box holds the labels: the wired pins' own box,
+                if all(not (pb[0] < x < pb[2] and pb[1] < y < pb[3]) for x, y in wired):
+                    box = pb
+                else:                                 # else (a block, pins all round) each inside pin's nearest edge comes to it
+                    for x, y in wired:
+                        if box[0] < x < box[2] and box[1] < y < box[3]:
+                            gaps = {0: x - box[0], 2: box[2] - x, 1: y - box[1], 3: box[3] - y}
+                            side = min(sorted(gaps), key=lambda k: gaps[k])
+                            box[side] = x if side in (0, 2) else y
             sym["box"] = [float(v) for v in box]
             out[tname][key] = sym
     return out
