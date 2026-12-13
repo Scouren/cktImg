@@ -26,6 +26,12 @@ INVERTING = re.compile(r"(-|n|m)$")
 def block_sides(dev):
     """{'left': [pins], 'right': [...], 'top': [...], 'bottom': [...]} for a block."""
     sides = {"left": [], "right": [], "top": [], "bottom": []}
+    if dev.sides:                                             # an op-amp the caller gave by roles
+        for p in dev.nets:
+            sides[dev.sides[p][0]].append(p)
+        sides["left"].sort(key=lambda p: dev.sides[p][1] != "-")     # the inverting input on top
+        sides["right"].sort(key=lambda p: dev.sides[p][1] != "+")    # the output in phase with it beside it
+        return sides
     for p in dev.nets:
         if BLOCK_OUT.match(p):
             sides["right"].append(p)
@@ -37,6 +43,8 @@ def block_sides(dev):
             sides["left"].append(p)
     if dev.type == "opamp" and len(sides["left"]) == 2:      # the inverting input is drawn on top
         sides["left"].sort(key=lambda p: 0 if INVERTING.search(p) else 1)
+    if dev.type == "opamp" and len(sides["right"]) == 2:     # and the non-inverting output beside it
+        sides["right"].sort(key=lambda p: 1 if INVERTING.search(p) else 0)
     return sides
 
 
@@ -48,7 +56,17 @@ def block_size(dev):
     s = block_sides(dev)
     hw = max(40, 10 * max(len(s["top"]), len(s["bottom"])) + 20)
     hh = max(20, 10 * max(len(s["left"]), len(s["right"])) + 10)
+    if _wide(dev, s):                                 # its top and bottom pins clear of the outputs' leads, 30 px apart
+        n = max(len(s["top"]), len(s["bottom"]), 1)
+        hw, hh = max(60, -(-(30 * (n - 1) + 20) * 10 // 8 // 10) * 10), max(hh, 100)
     return hw, hh
+
+
+def _wide(dev, s):
+    """True for an op-amp the caller gave by roles, or a fully differential one: its inputs
+    stand 80 px apart and its two outputs 120: a load hanging from each stands clear of the
+    other's image."""
+    return dev.type == "opamp" and len(s["left"]) == 2 and (bool(dev.sides) or len(s["right"]) == 2)
 
 
 def _spread(n):
@@ -79,14 +97,15 @@ def _pins(dev, o):
     if dev.kind == "blk":
         hw, hh = block_size(dev)
         s, out = block_sides(dev), {}
-        for p, y in zip(s["left"], _spread(len(s["left"]))):
+        wide = _wide(dev, s)
+        for p, y in zip(s["left"], (-40, 40) if wide else _spread(len(s["left"]))):
             out[p] = (-hw, y, -1, 0)
-        for p, y in zip(s["right"], _spread(len(s["right"]))):
+        for p, y in zip(s["right"], (-60, 60) if wide and len(s["right"]) == 2 else _spread(len(s["right"]))):
             out[p] = (hw, y, 1, 0)
-        for p, x in zip(s["top"], _spread(len(s["top"]))):
-            out[p] = (x, -hh, 0, -1)
-        for p, x in zip(s["bottom"], _spread(len(s["bottom"]))):
-            out[p] = (x, hh, 0, 1)
+        for side, y, ey in (("top", -hh, -1), ("bottom", hh, 1)):        # a wide op-amp's from the left, where it is tall
+            xs = [-hw + 10 + 30 * i for i in range(len(s[side]))] if wide else _spread(len(s[side]))
+            for p, x in zip(s[side], xs):
+                out[p] = (x, y, 0, ey)
         return out
     first, second = ("b", "a") if o.get("flip") else ("a", "b")
     if o["upright"]:
@@ -125,18 +144,48 @@ def _label(dev, o):
         if o["upright"]:
             return (15, 4, "start") if o["gate"] == "left" else (-15, 4, "end")
         return (0, 14 if o["gate"] == "up" else -8, "middle")
+    if o.get("under") and not o["upright"]:          # the image of a flat part below a level axis: its name under it
+        return (0, 24, "middle")
     return (14, 4, "start") if o["upright"] else (0, -14, "middle")
 
 
-def label_box(dev, o, width=TEXT):
-    """(x0, y0, x1, y1): the box the name takes, as offsets from the device origin; None for a block."""
+NOTE = 5           # px of width a character of a caption takes (8 px text)
+
+
+def texts(dev):
+    """[(text, big)]: what is written by a device, first line first. Its name, then the caption
+    the caller gave (`captions=`: values, sizes), small. A switch is written by its phase: the
+    caption, else its clock nets, with its name small under it."""
+    cap = list(dev.caption or ())
+    if dev.kind == "sw" and (cap or dev.clock):
+        return [(cap[0] if cap else "/".join(dev.clock), True)] + [(t, False) for t in cap[1:]] + [(dev.name, False)]
+    return [(dev.name, True)] + [(t, False) for t in cap]
+
+
+def label_lines(dev, o):
+    """[(dx, dy, anchor, text, big)]: each line written by a device, its baseline point; none
+    for a block. The lines run down from the name, or up to it where the name stands over a
+    part that lies flat."""
     at = label(dev, o)
     if at is None:
-        return None
+        return []
     dx, dy, anchor = at
-    w = width * len(dev.name)
+    lines = texts(dev)
+    up = anchor == "middle" and dy < 0                     # over the part: the last line ends where the name stood
+    y0 = dy - 10 * (len(lines) - 1) if up else dy
+    return [(dx, y0 + 10 * i, anchor, t, big) for i, (t, big) in enumerate(lines)]
+
+
+def label_box(dev, o, width=TEXT):
+    """(x0, y0, x1, y1): the box the name and the caption take, as offsets from the device
+    origin; None for a block."""
+    lines = label_lines(dev, o)
+    if not lines:
+        return None
+    dx, dy, anchor = lines[0][:3]
+    w = max((width if big else NOTE) * len(t) for _, _, _, t, big in lines)
     x0 = dx if anchor == "start" else dx - w if anchor == "end" else dx - w // 2
-    return (x0, dy - 10, x0 + w, dy + 2)
+    return (x0, dy - 10, x0 + w, lines[-1][1] + 2)
 
 
 def text_box(x, y, ex, ey, name):

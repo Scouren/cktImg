@@ -26,6 +26,7 @@ RULES = collections.OrderedDict([
     ("M3", "an upright image of a matched pair shares a row with its twin"),
     ("M3x", "upright images in the pair's own columns, or in its stage, mirror about the pair's axis"),
     ("M4", "what joins the two halves sits on the axis"),
+    ("M5", "a mirrored stage is its twin's image below one level axis"),
     ("S1", "two stages do not interleave"),
     ("F1", "flow a -> b: b is not left of a"),
     ("F2", "flow ends: inputs enter on the left, outputs leave on the right (each on its own side of a matched pair)"),
@@ -41,9 +42,10 @@ class Contract:
     top, bot           {upright part: the net at its upper / lower end}
     around             {part: (part, device)}: it runs from that device's output back to its input
     axes, images       pairs (a, b) that stand about an axis; (u, w, a, b): u and w swap when a and b do
+    below              [(stage a, stage b, [(u, w) names])]: b is drawn as a's image below a level axis (`mirror`)
     cross, tails, loops, joints   the placer's defaults, see `defaults`"""
     __slots__ = ("relations", "notes", "view", "upright", "flat", "top", "bot", "around", "axes", "images",
-                 "cross", "tails", "loops", "joints")
+                 "cross", "tails", "loops", "joints", "below")
 
     def __iter__(self):                    # (relations, notes) = derive(...) still unpacks
         return iter((self.relations, self.notes))
@@ -414,6 +416,19 @@ def derive(c, k):
                     bridge = False
                 if tail or bridge:
                     R.append(("M4", "on_axis", (u, a, b), "%s joins the two halves of %s/%s: on their axis" % (u.name, a.name, b.name)))
+    # ---------------------------------------------------------------- mirror
+    below = []
+    for a, b in k.mirrors:
+        if a not in k.stages or b not in k.stages or a == b:
+            V.notes.append("mirror %s %s: refused, it takes two stages" % (a, b))
+            continue
+        ga, gb = V.devs_of(a), V.devs_of(b)
+        if len(ga) != len(gb) or any(u.type != w.type for u, w in zip(ga, gb)):
+            V.notes.append("mirror %s %s: refused, the stages do not hold the same kinds of device in the same order" % (a, b))
+            continue
+        below.append((a, b, [(u.name, w.name) for u, w in zip(ga, gb)]))
+        for u, w in zip(ga, gb):
+            R.append(("M5", "below", (u, w, list(zip(ga, gb))), "%s is the image of %s below the axis of stages %s and %s" % (w.name, u.name, a, b)))
     # ---------------------------------------------------------------- stage
     names = list(k.stages)
     for i in range(len(names)):
@@ -454,5 +469,6 @@ def derive(c, k):
     out.around = {name: (v.name, d.name) for name, (v, d, why) in around.items()}
     out.axes = [(a.name, b.name) for a, b in axes]
     out.images = images
+    out.below = below
     defaults.add(c, out)
     return out

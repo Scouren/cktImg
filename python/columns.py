@@ -265,6 +265,8 @@ def assign_columns(c, k, room=None, tall=None):
         if not others:
             continue
         source = v.kind == "v" or (v.kind == "i" and net in inputs)
+        if source and k.view.k.roles.get(net) in ("bias", "clock"):
+            continue                                   # joined by its name only: it stands where the deck puts it
         if source:                                     # a signal's source stands before what it feeds
             for w in others:
                 before(v.name, w.name)

@@ -5,7 +5,7 @@
 Draws what the schema holds and decides nothing: device symbols at their pins, wires,
 junction dots, rail symbols, ports and names. A symbol is a list of strokes in its own
 frame: ("L", x0, y0, x1, y1), ("C", cx, cy, r, filled), ("P", [points], closed, filled),
-("T", x, y, text, anchor); "t" a small pin name, "b" a small badge.
+("T", x, y, text, anchor); "t" a small pin name, "b" a small badge, "n" a small caption line.
 """
 from . import symbols
 
@@ -28,13 +28,13 @@ def _transistor(v, o):
             s.append(("P", [(7, -11), (2, -8), (7, -5)], True, True) if p else ("P", [(2, 5), (7, 8), (2, 11)], True, True))
         if o["gate"] == "right":
             s = _map(s, lambda x, y: (-x, y))
-        return s + [_label(v, o)]
+        return s + _label(v, o)
     s = [("L", -10, -12, 10, -12), ("L", -12, -7, 12, -7), ("L", -8, -7, -8, 0), ("L", -8, 0, -20, 0),
          ("L", 8, -7, 8, 0), ("L", 8, 0, 20, 0)]
     s += [("L", 0, -20, 0, -17.5), ("C", 0, -15, 2.5, False)] if p else [("L", 0, -20, 0, -12)]
     if o["gate"] == "down":
         s = _map(s, lambda x, y: (x, -y))
-    return s + [_label(v, o)]
+    return s + _label(v, o)
 
 
 def _custom(v, o):
@@ -46,20 +46,20 @@ def _custom(v, o):
         s.append(("L", x, y, min(max(x, x0), x1), min(max(y, y0), y1)))
         if v.kind == "blk" or v.kind == "t":
             s.append(("t", x - ex * 4, y + 3 - ey * 5, p, "middle" if ey else "start" if ex < 0 else "end"))
-    return s + ([("T", (x0 + x1) / 2.0, (y0 + y1) / 2.0 + 4, v.name, "middle")] if v.kind == "blk" else [_label(v, o)])
+    return s + ([("T", (x0 + x1) / 2.0, (y0 + y1) / 2.0 + 4, v.name, "middle")] if v.kind == "blk" else _label(v, o))
 
 
 def _badge(v, o, tags):
     """The text badge for the vocabulary tags of a device, near its name."""
-    at = symbols.label(v, o)
+    lines = symbols.label_lines(v, o)
     x0, y0 = symbols.body(v, o)[:2]
-    dx, dy, anchor = at if at else (x0 + 3, y0 + 1, "start")
+    dx, dy, anchor = lines[-1][:3] if lines else (x0 + 3, y0 + 1, "start")
     return ("b", dx, dy + 9, " ".join(tags), anchor)
 
 
 def _label(v, o):
-    dx, dy, anchor = symbols.label(v, o)
-    return ("T", dx, dy, v.name, anchor)
+    """The name and the caption (`symbols.label_lines`): the first line in the name's size, the rest small."""
+    return [("T" if big else "n", dx, dy, t, anchor) for dx, dy, anchor, t, big in symbols.label_lines(v, o)]
 
 
 def _two_pin(v, o):
@@ -90,7 +90,7 @@ def _two_pin(v, o):
         s = _map(s, lambda x, y: (x, -y))
     if not o["upright"]:
         s = _map(s, lambda x, y: (y, x))
-    return s + [_label(v, o)]
+    return s + _label(v, o)
 
 
 def _block(v, o):
@@ -98,12 +98,22 @@ def _block(v, o):
     pins = symbols.pins(v, o)
     if v.type == "opamp":
         s = [("P", [(-hw, -hh), (-hw, hh), (hw, 0)], True, False)]
+        sides = symbols.block_sides(v)
         for p, (x, y, ex, ey) in pins.items():
-            if ex < 0 and len([q for q in pins.values() if q[2] < 0]) == 2:
-                s.append(("T", x + 8, y + 4, "−" if symbols.INVERTING.search(p) else "+", "middle"))
+            side = "left" if ex < 0 else "right" if ex > 0 else "top" if ey < 0 else "bottom"
+            sign = v.sides[p][1] if v.sides else ("-" if symbols.INVERTING.search(p) else "+") if ex and len(sides[side]) == 2 else ""
+            if ex < 0 and sign:
+                s.append(("T", x + 8, y + 4, "−" if sign == "-" else "+", "middle"))
+            elif ex > 0 and y:                        # a second output leaves the slope, a lead to its pin
+                edge = hw - 2.0 * hw * abs(y) / hh
+                s.append(("L", edge, y, x, y))
+                if sign:
+                    s.append(("t", edge - 6, y + (9 if y > 0 else -3), "−" if sign == "-" else "+", "middle"))
             if ey:
                 edge = hh * (1 - (x + hw) / float(2 * hw)) * (1 if ey > 0 else -1)
                 s.append(("L", x, y, x, edge))
+                if v.sides and v.net(p) != p:         # a supply, a bias, a control on a net of another name: its pin is named, inside
+                    s.append(("t", x, edge - ey * 4 + (6 if ey < 0 else 0), p, "middle"))
         return s + [("T", -hw + 22, 4, v.name, "start")]
     s = [("P", [(-hw, -hh), (hw, -hh), (hw, hh), (-hw, hh)], True, False), ("T", 0, 4, v.name, "middle")]
     for p, (x, y, ex, ey) in pins.items():
@@ -139,7 +149,7 @@ def _emit(shape, x, y, out):
             out.append('<%s points="%s"%s/>' % ("polygon" if s[2] else "polyline", pts, ' fill="#111"' if s[3] else ""))
         else:
             size = 11 if s[0] == "T" else 8
-            extra = ' font-style="italic"' if s[0] == "T" else ' class="badge" fill-opacity="0.7"' if s[0] == "b" else ""
+            extra = ' font-style="italic"' if s[0] == "T" else ' class="badge" fill-opacity="0.7"' if s[0] == "b" else ' class="note"' if s[0] == "n" else ""
             out.append('<text x="%g" y="%g" text-anchor="%s" font-size="%d" stroke="none" fill="#111" font-family="Helvetica,Arial,sans-serif"%s>%s</text>'
                        % (x + s[1], y + s[2], s[4], size, extra, _esc(s[3])))
 
