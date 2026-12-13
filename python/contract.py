@@ -43,9 +43,9 @@ class Contract:
     around             {part: (part, device)}: it runs from that device's output back to its input
     axes, images       pairs (a, b) that stand about an axis; (u, w, a, b): u and w swap when a and b do
     below              [(stage a, stage b, [(u, w) names])]: b is drawn as a's image below a level axis (`mirror`)
-    cross, tails, loops, joints   the placer's defaults, see `defaults`"""
+    cross, tails, loops, joints, parallel   the placer's defaults, see `defaults`"""
     __slots__ = ("relations", "notes", "view", "upright", "flat", "top", "bot", "around", "axes", "images",
-                 "cross", "tails", "loops", "joints", "below")
+                 "cross", "tails", "loops", "joints", "below", "parallel")
 
     def __iter__(self):                    # (relations, notes) = derive(...) still unpacks
         return iter((self.relations, self.notes))
@@ -316,6 +316,13 @@ def derive(c, k):
     axes = []   # (a, b) matched device pairs, for port sides
     images = []   # (u, w, a, b) names: u and w swap when the matched pair a, b does
     image_axis = {}   # device name -> the matched pair whose swap moves it
+    own_pair = set()  # a pair matched in its own right on a tail of its own is no image of another pair
+    for names in k.matches:
+        ds = [d for n in names for d in V.devs_of(n)]
+        if (len(names) == 2 == len(ds) and not any(n in k.stages for n in names) and ds[0].kind == "t" == ds[1].kind
+                and ds[0].net("s") == ds[1].net("s") and ds[0].net("s") not in V.rails
+                and len(V.branch_pins(ds[0].net("s"), skip=ds)) == 1):
+            own_pair.add(frozenset(d.name for d in ds))
     for names in k.matches:
         groups = [V.devs_of(n) for n in names]
         label = " ".join(names)
@@ -401,7 +408,7 @@ def derive(c, k):
                 shared = in_cols or in_stage
             if x != y and shared:
                 image_axis[u.name] = (a, b)
-            if x < y and {x, y} != {a.name, b.name}:
+            if x < y and {x, y} != {a.name, b.name} and (in_cols or frozenset((x, y)) not in own_pair):
                 if SCOPE != "stage" and u.name in upright and w.name in upright:
                     # the row is promised for upright images only: flat twins follow the pins they feed
                     images.append((u.name, w.name, a.name, b.name))

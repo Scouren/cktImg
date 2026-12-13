@@ -115,7 +115,9 @@ def _block(v, o):
                 if v.sides and v.net(p) != p:         # a supply, a bias, a control on a net of another name: its pin is named, inside
                     s.append(("t", x, edge - ey * 4 + (6 if ey < 0 else 0), p, "middle"))
         return s + [("T", -hw + 22, 4, v.name, "start")]
-    s = [("P", [(-hw, -hh), (hw, -hh), (hw, hh), (-hw, hh)], True, False), ("T", 0, 4, v.name, "middle")]
+    cap = [t for t, big in symbols.texts(v)[1:]]         # a caption (a gain, a value): small, under the name
+    s = [("P", [(-hw, -hh), (hw, -hh), (hw, hh), (-hw, hh)], True, False), ("T", 0, 4 - 6 * len(cap), v.name, "middle")]
+    s += [("t", 0, 10 * i + 12 - 6 * len(cap) + 4, t, "middle") for i, t in enumerate(cap)]
     for p, (x, y, ex, ey) in pins.items():
         if ex:
             s.append(("t", x - ex * 4, y + 3, p, "start" if ex < 0 else "end"))

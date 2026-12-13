@@ -16,9 +16,13 @@ checks one. Counts are from the corpus's training drawings.
 
     D5  a two-pin part between a supply and a ground stands upright, the supply's end up
         (7 of 12: rare in the corpus, and the only way both rail symbols fit)
+    D6  a flat part in parallel with another flat part (an R || C) lies beside it, the same
+        way round, its two ends tapping the other's: the pair reads as one branch
+    D7  the one part on the node two mirrored columns share stands on their axis (`axes`)
+    D8  as many sources as sinks on one node stand in columns, in deck order (`columns`)
 
 `add` writes them onto the Contract as facts for the placer: `cross`, `tails`, `loops`,
-`joints`, the stance (`upright`, `top`, `bot`) of string parts, and the undeclared cross
+`joints`, `parallel`, the stance (`upright`, `top`, `bot`) of string parts, and the undeclared cross
 pairs appended to `axes`. `images` (D2) is collected by `derive`.
 """
 import collections
@@ -106,9 +110,18 @@ def add(c, k):
         under = k.view.branch_pins(s, skip=(c.by[a], c.by[b])) if s == c.by[b].net("s") and s not in rails else []
         if len(under) == 1:                           # what joins its two sources stands on that axis
             k.tails.append((under[0][0].name, a, b))
+    k.parallel = {}                                   # D6: part -> the flat part it lies beside
+    on_flow = {r[2].name for r in k.relations if r[0] == "F3"}
+    loose = sorted((v for v in c.devs if v.kind in PASSIVE and v.name not in k.upright and v.name not in k.around),
+                   key=lambda v: (v.name not in on_flow, v.name not in k.flat))   # a part named on the flow keeps its place
+    for i, v in enumerate(loose):
+        ends = {v.net("a"), v.net("b")}
+        twin = next((w for w in loose[:i] if {w.net("a"), w.net("b")} == ends and w.name in k.flat
+                     and w.name not in k.parallel), None)
+        if twin is not None and len(ends) == 2 and v.name not in on_flow:
+            k.parallel[v.name] = twin.name
     k.loops = [(host, [part]) for part, (_, host) in k.around.items()]
     k.joints = []
-    on_flow = {r[2].name for r in k.relations if r[0] == "F3"}
     for parts, nets in strings(c, k):
         names = [p.name for p in parts]
         if any(n in on_flow or n in k.around for n in names):

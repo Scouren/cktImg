@@ -13,6 +13,17 @@ What changed for someone drawing netlists with cktImg. Newest first.
   and one name; a net with a body terminal names every wired piece of it.
 - `cadence.py`: Virtuoso symbol geometry in, Virtuoso plan out, nets read back.
 - `render_svg(negative=)`: a negative supply drawn as a named bottom rail.
+- Placement defaults: a part in parallel with a flat part (R || C) lies beside it, one row off,
+  on the side away from its neighbours (D6); the one part on the node two mirrored columns
+  share (the load of two tied drains) stands on their axis, as a tail does (D7); as many
+  sources as sinks on one node stand in columns, in deck order (D8); a pair on its own source
+  node whose gate is a named reference still looks outward; a pair over another pair's half
+  takes no images of its own (they belong to the outer axis), and the contract no longer
+  promises a pair matched on its own tail as an image of another pair outside its columns.
+- Lane parts stand clear of the names written over flat parts, and keep their own clear.
+- Wiring: a wire that crosses others is ripped up and laid again once all are down, and kept
+  when it crosses less (W4).
+- A block's caption (a controlled source's gain) is written small under its name, inside it.
 
 ## 0.1.3 (2026-11-30)
 
