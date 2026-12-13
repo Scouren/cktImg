@@ -46,19 +46,44 @@ def leaves(x, y, box, centre):
     return best[0]
 
 
+def turn_shapes(m, shapes):
+    """The caller's drawing `shapes` (see `resolve`) under the matrix m."""
+    out = []
+    for s in shapes:
+        t = dict(s)
+        if "points" in s:
+            t["points"] = [list(apply(m, *p)) for p in s["points"]]
+        if "at" in s:
+            t["at"] = list(apply(m, *s["at"]))
+        out.append(t)
+    return out
+
+
+def turn_box(m, box):
+    """The box (x0, y0, x1, y1) under the matrix m, corners sorted."""
+    (ax, ay), (bx, by) = apply(m, *box[:2]), apply(m, *box[2:])
+    return (min(ax, bx), min(ay, by), max(ax, bx), max(ay, by))
+
+
 class Sym:
     """pins {role: (x, y)}, box (x0, y0, x1, y1), b the body pin of a MOS (or None), all px in
-    the caller's frame; dirs {role: (ex, ey)}. `at(base)` -> (pins, body, b, turn) for an
-    orientation whose built-in pins are `base` {role: (dx, dy, ex, ey)}."""
-    __slots__ = ("pins", "box", "b", "dirs", "_at")
+    the caller's frame; dirs {role: (ex, ey)}; clear, the box its writing in the caller's tool
+    takes (None: the box), and shapes, its drawing (None: a box). `at(base)` -> (pins, body,
+    b, turn) for an orientation whose built-in pins are `base` {role: (dx, dy, ex, ey)};
+    `matrix(base)` the turn itself."""
+    __slots__ = ("pins", "box", "b", "dirs", "clear", "shapes", "outer", "_at", "_m")
 
     def __init__(self, raw):
         self.pins = {p: tuple(v) for p, v in raw["pins"].items()}
         self.box, self.b = tuple(raw["box"]), (tuple(raw["b"]) if raw.get("b") else None)
+        self.clear = tuple(raw["clear"]) if raw.get("clear") else None
+        self.shapes = raw.get("shapes") or None
+        c = self.clear or self.box
+        self.outer = (min(c[0], self.box[0]), min(c[1], self.box[1]), max(c[2], self.box[2]), max(c[3], self.box[3]))
         xs, ys = [p[0] for p in self.pins.values()], [p[1] for p in self.pins.values()]
         centre = (sum(xs) / float(len(xs)), sum(ys) / float(len(ys)))
         self.dirs = {p: leaves(x, y, self.box, centre) for p, (x, y) in self.pins.items()}
-        self._at = {}
+        self._at, self._m = {}, {}
 
     def at(self, base):
         """The symbol stood the way the built-in `base` {role: (dx, dy, ex, ey)} stands; for a
@@ -69,9 +94,15 @@ class Sym:
             name, m = next(((n, m) for n, m in TURNS if all(apply(m, *self.dirs[p]) == base[p][2:] for p in roles)), (None, None))
             assert m is not None, "no turn puts the caller's pins where this orientation has them"
             pins = {p: apply(m, x, y) + apply(m, *self.dirs[p]) for p, (x, y) in self.pins.items()}
-            (ax, ay), (bx, by) = apply(m, *self.box[:2]), apply(m, *self.box[2:])
-            self._at[key] = (pins, (min(ax, bx), min(ay, by), max(ax, bx), max(ay, by)), apply(m, *self.b) if self.b else None, name)
+            self._at[key], self._m[key] = (pins, turn_box(m, self.box), apply(m, *self.b) if self.b else None, name), m
         return self._at[key]
+
+    def matrix(self, base):
+        """The matrix of the turn `at(base)` makes; no turn for a block (empty `base`)."""
+        if not base:
+            return ((1, 0), (0, 1))
+        self.at(base)
+        return self._m[tuple(sorted((p, v[2], v[3]) for p, v in base.items()))]
 
     def block(self):
         """A block is not turned: the same, whatever the placer does. -> `at` of no turn."""

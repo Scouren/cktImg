@@ -99,14 +99,14 @@ class Board:
     def add(self, v, x, y, o):
         """Place v at (x, y) with orientation o; the caller has checked it is clear."""
         self.at[v.name] = (x, y, o)
-        b = symbols.body(v, o)
+        b = symbols.reach(v, o)
         self.boxes.append((x + b[0], y + b[1], x + b[2], y + b[3]))
         self.names.append(self._name(v, x, y, o))
 
     def lift(self, v):
         """Take v off the board again. -> where it stood (x, y, o)."""
         x, y, o = self.at.pop(v.name)
-        b = symbols.body(v, o)
+        b = symbols.reach(v, o)
         self.boxes.remove((x + b[0], y + b[1], x + b[2], y + b[3]))
         self.names.remove(self._name(v, x, y, o))
         return x, y, o
@@ -117,8 +117,8 @@ class Board:
 
     def free(self, v, x, y, o, pad=10, names=False):
         """True when v at (x, y) would stand `pad` px clear of everything placed and reserved;
-        with `names`, also clear of the names over flat parts, and its own name of theirs."""
-        b = symbols.body(v, o)
+        with `names`, also clear of the names over flat parts, and its own name of theirs (`reach`: a symbol's writing too)."""
+        b = symbols.reach(v, o)
         mine = [(x + b[0], y + b[1], x + b[2], y + b[3])] + ([self._name(v, x, y, o)] if names else [])
         others = self.boxes + (self.names if names else [])
         return not any(x0 - pad < bx1 and bx0 < x1 + pad and y0 - pad < by1 and by0 < y1 + pad
@@ -392,8 +392,8 @@ def _hang(c, k, board, X, bands, gates_only):
 
 
 def _pitch(c):
-    """px between two rows: ROW, more when a caller's symbol is taller than 40 px (or wider, when it stands on its side)."""
-    big = max([max(v.sym.box[2] - v.sym.box[0], v.sym.box[3] - v.sym.box[1]) for v in c.devs if v.sym is not None and v.kind != "blk"], default=0)
+    """px between two rows: ROW, more when a caller's symbol (and writing) is taller than 40 px (or wider, on its side)."""
+    big = max([max(v.sym.outer[2] - v.sym.outer[0], v.sym.outer[3] - v.sym.outer[1]) for v in c.devs if v.sym is not None and v.kind != "blk"], default=0)
     return max(ROW, -(-(big + 40) // 20) * 20)
 
 
@@ -463,10 +463,9 @@ def _room(c, k, gate):
             if more:
                 l, r = out.get(v.name, (0, 0))
                 out[v.name] = (l, max(r, more)) if gate[v.name] == "left" else (max(l, more), r)
-    for v in c.devs:                                  # a caller's symbol wider than the built-in 40 px asks for the difference both sides
+    for v in c.devs:                                  # a caller's symbol wider than the built-in 40 px
         if v.sym is not None and v.kind != "blk":
-            more = -(-max(0, max(-v.sym.box[0], v.sym.box[2], -v.sym.box[1], v.sym.box[3]) - 20) // 10) * 10
-            out[v.name] = tuple(max(a, more) for a in out.get(v.name, (0, 0)))
+            out[v.name] = tuple(max(a, m) for a, m in zip(out.get(v.name, (0, 0)), symbols.room(v, gate.get(v.name))))
     return {n: px for n, px in out.items() if px != (0, 0)}
 
 

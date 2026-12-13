@@ -333,6 +333,10 @@ def route(c, k, schema, groups=()):
     for d, v in zip(schema["devices"], c.devs):
         b, t = symbols.body(v, d["orient"]), symbols.label_box(v, d["orient"])
         maze.block(d["x"] + b[0], d["y"] + b[1], d["x"] + b[2], d["y"] + b[3])
+        w = symbols.writing(v, d["orient"])
+        if w:                                          # a caller's symbol's own writing: a wire through it pays
+            maze.discourage(-(-(d["x"] + w[0]) // CELL) * CELL, -(-(d["y"] + w[1]) // CELL) * CELL,
+                            (d["x"] + w[2]) // CELL * CELL, (d["y"] + w[3]) // CELL * CELL, OVER_TEXT)
         if t:                                          # round inward: a name does not close the track beside it
             maze.text(-(-(d["x"] + t[0]) // CELL) * CELL, -(-(d["y"] + t[1]) // CELL) * CELL,
                       (d["x"] + t[2]) // CELL * CELL, (d["y"] + t[3]) // CELL * CELL, OVER_TEXT)

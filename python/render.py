@@ -37,9 +37,31 @@ def _transistor(v, o):
     return s + _label(v, o)
 
 
+def _drawn(v, o, shapes):
+    """The caller's own drawing of its symbol (`shapes`), then its name as the built-in one's is written."""
+    s = []
+    for sh in shapes:
+        if sh["kind"] == "line":
+            s.append(("P", [tuple(p) for p in sh["points"]], False, bool(sh.get("filled"))))
+        elif sh["kind"] == "polygon":
+            s.append(("P", [tuple(p) for p in sh["points"]], True, bool(sh.get("filled"))))
+        elif sh["kind"] == "circle":
+            s.append(("C", sh["at"][0], sh["at"][1], sh["r"], bool(sh.get("filled"))))
+        else:
+            s.append(("S", sh["at"][0], sh["at"][1], sh["text"], sh.get("anchor", "start"), max(4, round(sh.get("size", 6) / 0.7))))
+    if v.kind == "blk":
+        x0, y0, x1, y1 = symbols.body(v, o)
+        return s + [("T", (x0 + x1) / 2.0, (y0 + y1) / 2.0 + 4, v.name, "middle")]
+    return s + _label(v, o)
+
+
 def _custom(v, o):
     """The caller's symbol is pins and a box, nothing more: the box, a stub from a pin that lies
-    outside it, the name, and the name of each pin of a block or a transistor."""
+    outside it, the name, and the name of each pin of a block or a transistor. When the caller
+    gave its drawing (`shapes`), that is drawn instead."""
+    shapes = symbols.drawing(v, o)
+    if shapes:
+        return _drawn(v, o, shapes)
     x0, y0, x1, y1 = symbols.body(v, o)
     s = [("P", [(x0, y0), (x1, y0), (x1, y1), (x0, y1)], True, False)]
     for p, (x, y, ex, ey) in symbols.pins(v, o).items():
@@ -149,6 +171,9 @@ def _emit(shape, x, y, out):
         elif s[0] == "P":
             pts = " ".join("%g,%g" % (x + px, y + py) for px, py in s[1])
             out.append('<%s points="%s"%s/>' % ("polygon" if s[2] else "polyline", pts, ' fill="#111"' if s[3] else ""))
+        elif s[0] == "S":                             # a caller's text, in its own size
+            out.append('<text x="%g" y="%g" text-anchor="%s" font-size="%d" stroke="none" fill="#111" font-family="Helvetica,Arial,sans-serif">%s</text>'
+                       % (x + s[1], y + s[2], s[4], s[5], _esc(s[3])))
         else:
             size = 11 if s[0] == "T" else 8
             extra = ' font-style="italic"' if s[0] == "T" else ' class="badge" fill-opacity="0.7"' if s[0] == "b" else ' class="note"' if s[0] == "n" else ""

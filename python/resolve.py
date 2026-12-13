@@ -11,6 +11,12 @@ fits the device and the grid; when it cannot be, a note says why and the next is
 A two-pin part takes the first two pins as a, b; a transistor finds d, g, s (b) by name
 (`D`/`drain`/`C`..., else the order D G S B); a block finds each of its pins by name, else by
 the order of its ports. Pins named `hidden` are not drawn or wired.
+
+A symbol may also carry `clear` [x0, y0, x1, y1], the box the writing its own tool puts by
+it takes (parameters, names): other symbols stand clear of it, wires pay to cross it; and
+`shapes`, its drawing, for the SVG: [{"kind": "line"|"polygon", "points": [[x, y], ...],
+"filled"?}, {"kind": "circle", "at": [x, y], "r", "filled"?}, {"kind": "text", "at": [x, y],
+"text", "anchor": start|middle|end, "size"}], in the symbol's frame and units.
 """
 import math
 from fractions import Fraction
@@ -18,6 +24,7 @@ from .circuit import MOS, BJT, TWO
 from .custom import leaves
 
 GRID = 10
+SHAPES = ("line", "polygon", "circle", "text")
 CLASS = {"resistor": "res", "capacitor": "cap", "inductor": "ind", "voltage-source": "vsource", "current-source": "isource",
          "ideal-switch": "switch", "simple-switch": "switch", "closed-switch": "switch", "opamp": "opamp"}
 ROLE = {"d": "d", "drain": "d", "c": "d", "collector": "d", "g": "g", "gate": "g", "base": "g", "s": "s", "source": "s",
@@ -41,6 +48,12 @@ def check(symbols):
             ok = ok and all(isinstance(p, dict) and isinstance(p.get("name"), str) and all(isinstance(p.get(k), (int, float)) for k in "xy") for p in s["pins"])
             if not ok:
                 raise ValueError("symbols: %s %r is not {\"pins\": [{\"name\", \"x\", \"y\"}], \"box\": [x0, y0, x1, y1]}" % (table, name))
+            c = s.get("clear")
+            if c is not None and not (isinstance(c, (list, tuple)) and len(c) == 4 and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in c)):
+                raise ValueError("symbols: %s %r: `clear` must be [x0, y0, x1, y1]" % (table, name))
+            sh = s.get("shapes")
+            if sh is not None and not (isinstance(sh, list) and all(isinstance(x, dict) and x.get("kind") in SHAPES for x in sh)):
+                raise ValueError("symbols: %s %r: `shapes` must be a list of {\"kind\": %s, ...}" % (table, name, "|".join(SHAPES)))
         out.append({str(k).lower(): v for k, v in t.items()})
     return symbols["unit"], out[0], out[1], out[2]
 
@@ -159,9 +172,31 @@ def _fit(d, s, scale):
     else:
         names = {keys[0]: roles["a"]["name"], keys[1]: roles["b"]["name"]}
     out = {"pins": {r: list(v) for r, v in at.items()}, "box": [x0, y0, x1, y1], "b": list(b) if b else None, "names": names}
+    if s.get("clear") is not None:                  # its writing: whole px, never smaller, the box in it
+        c = [Fraction(v).limit_denominator(10 ** 6) * scale for v in s["clear"]]
+        (ca, cb), (cc, cd) = sorted((c[0], c[2])), sorted((c[1], c[3]))
+        out["clear"] = [min(x0, math.floor(ca)), min(y0, math.floor(cc)), max(x1, math.ceil(cb)), max(y1, math.ceil(cd))]
+    if s.get("shapes"):
+        out["shapes"] = scale_shapes(s["shapes"], float(scale))
     if bare:
         out["bare"] = {k: list(v) for k, (v, _) in bare.items()}
         names.update({k: n for k, (_, n) in bare.items()})
+    return out
+
+
+def scale_shapes(shapes, k, flip=1):
+    """`shapes` with every length times k (and y times `flip`)."""
+    out = []
+    for sh in shapes:
+        t = dict(sh)
+        if "points" in sh:
+            t["points"] = [[float(x) * k, float(y) * k * flip] for x, y in sh["points"]]
+        if "at" in sh:
+            t["at"] = [float(sh["at"][0]) * k, float(sh["at"][1]) * k * flip]
+        for key in ("r", "size"):
+            if key in sh:
+                t[key] = float(sh[key]) * k
+        out.append(t)
     return out
 
 
