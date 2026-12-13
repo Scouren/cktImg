@@ -27,9 +27,10 @@ class Dev:
     """One device. kind: t (transistor), blk (block), or a two-pin kind (r c l d i v sw x);
     pol: n or p for a transistor; nets and pins are keyed d g s (b) for a transistor, a b for
     a two-pin part, the lower-cased pin names for a block. x, y, pins are in symbol units;
-    vertical says the channel or the part runs up and down (None: not drawn yet)."""
+    vertical says the channel or the part runs up and down (None: not drawn yet); sides an
+    op-amp's pins by role, clock a switch's clock nets (both from the caller's `devices`)."""
     __slots__ = ("name", "type", "card", "kind", "pol", "x", "y", "pins", "nets", "gate_side", "source_dir",
-                 "rot", "mir", "vertical", "sym")
+                 "rot", "mir", "vertical", "sym", "sides", "clock", "caption")
 
     def pin(self, p):
         """Where pin `p` is drawn, or None."""
@@ -59,6 +60,9 @@ class Ckt:
             t = d["type"]
             v.pol = None
             v.sym = Sym(d["symbol"]) if d.get("symbol") else None     # the caller's own symbol, if one was used
+            v.sides = d.get("sides")                  # an op-amp's pins by role: {pin: [side, sign]}
+            v.clock = d.get("clock") or []            # a switch's clock nets, what its label shows
+            v.caption = d.get("caption") or []        # the lines the caller wrote by it (`captions=`)
             raw_p = {k: (p[0] / u, p[1] / u) for k, p in d["terminals"].items()}
             raw_n = dict(d["nets"])
             if t in MOS or t in BJT:

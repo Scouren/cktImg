@@ -173,10 +173,11 @@ def _attach_around(board, parts, host):
     ins = [q for q in host.nets if host.net(q) in ends and q not in outs]
     above = not ins or pins[ins[0]][1] <= 0           # on the side of the input pin it returns to
     net = host.net(outs[0]) if outs else None
+    over = 30 + (40 if any(q[3] == (-1 if above else 1) for q in pins.values()) else 0)   # past a supply's or bias's pin on that side
     for i, v in enumerate(parts):
         near = "a" if v.net("a") == net else "b"
         at = x + (len(parts) - 1 - 2 * i) * 30        # the output's end on the right, like the block's output
-        board.settle(v, at, y + (-(hh + 30) if above else hh + 30), _flat(v, near, near_left=False), (0, -30 if above else 30))
+        board.settle(v, at, y + (-(hh + over) if above else hh + over), _flat(v, near, near_left=False), (0, -30 if above else 30))
         net = v.net("b" if near == "a" else "a")
 
 
@@ -272,7 +273,9 @@ def _lanes(c, k, board, lay):
     def toward(v, net):
         """Where the rest of `net` stands along x: the mean of its other devices, the far left
         for an input the flow starts at, the far right for its output; None when unknown."""
-        xs = [lay.x[w.name] for w, q in c.net_pins.get(net, ()) if w is not v and w.name in lay.x]
+        if k.view.k.roles.get(net) in ("bias", "clock"):
+            return None                               # joined by its name: no side to look to
+        xs = [lay.x[w.name] for w, q in c.net_pins.get(net, ()) if w is not v and w.name in lay.x and lay.band[w.name] == lay.band[v.name]]
         return sum(xs) / float(len(xs)) if xs else -1e9 if net in ins else 1e9 if net in outs else None
     for name in todo:
         v, x, ln, band = c.by[name], lay.x[name], lay.lane[name], lay.band[name]
@@ -434,6 +437,16 @@ def _added(c, k, plan):
     return dict(board.at), [], [], {n: plan.kept[n][3] if n in plan.kept else 0 for n in board.at}
 
 
+def _margin(c, placement, groups):
+    """The placement moved so its top left symbol edge is 80 px in, on the grid."""
+    x0 = min(x + symbols.body(c.by[n], o)[0] for n, (x, y, o) in placement.items())
+    y0 = min(y + symbols.body(c.by[n], o)[1] for n, (x, y, o) in placement.items())
+    dx, dy = -(-(80 - x0) // 10) * 10, -(-(80 - y0) // 10) * 10      # on the grid, whatever a caller's box edge is
+    for g in groups:
+        g["axis"] += dx
+    return {n: (x + dx, y + dy, o) for n, (x, y, o) in placement.items()}
+
+
 def place(c, k, plan=None):
     """-> (placement {name: (x, y, o)}, axis groups, notes, {name: band}). See the module
     header. A drawing much wider than it is tall is folded into bands, like lines of text.
@@ -441,6 +454,9 @@ def place(c, k, plan=None):
     the new ones; mode reseeded places everything but gives each kept transistor its gate side."""
     if plan is not None and plan.mode == "added":
         return _added(c, k, plan)
+    if k.below:
+        from .halves import halves                    # the lower half of a `mirror` line is the upper one's image
+        return halves(c, k)
     rows, height, notes = assign_rows(c, k)
     row_y = _row_y(k, rows, height)
     pitch = (row_y[-1] if row_y else 0) + GAP          # from one band of the page to the next
@@ -485,13 +501,7 @@ def place(c, k, plan=None):
     _lanes(c, k, board, lay)
     _attach(c, k, board)
     _hang(c, k, board, X, lay.band, False)            # again, now that the flat parts and blocks stand
-    placement = dict(board.at)
-    bands = {n: board.band(y) for n, (x, y, o) in placement.items()}
-    x0 = min(x + symbols.body(c.by[n], o)[0] for n, (x, y, o) in placement.items())
-    y0 = min(y + symbols.body(c.by[n], o)[1] for n, (x, y, o) in placement.items())
-    dx, dy = -(-(80 - x0) // 10) * 10, -(-(80 - y0) // 10) * 10      # on the grid, whatever a caller's box edge is
-    placement = {n: (x + dx, y + dy, o) for n, (x, y, o) in placement.items()}
-    for g in groups:
-        g["axis"] += dx
+    bands = {n: board.band(y) for n, (x, y, o) in board.at.items()}
+    placement = _margin(c, board.at, groups)
     assert len(placement) == len(c.devs)
     return placement, groups, notes, bands

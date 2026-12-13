@@ -36,6 +36,11 @@ def holds(c, rel):
         u, w, a, b = p
         axis = (col(a) + col(b)) / 2.0
         return same(u.y, w.y, TOL) and (abs((u.x + w.x) / 2.0 - axis) <= TOL or abs((col(u) + col(w)) / 2.0 - axis) <= TOL)
+    if kind == "below":
+        u, w, pairs = p                               # one axis: the middle most of the pairs share
+        mids = [round((a.y + b.y) / 2.0, 2) for a, b in pairs]
+        axis = max(sorted(set(mids)), key=mids.count)
+        return same(u.x, w.x, TOL) and w.y > u.y and same((u.y + w.y) / 2.0, axis, TOL)
     if kind == "on_axis":
         u, a, b = p
         axis = (col(a) + col(b)) / 2.0

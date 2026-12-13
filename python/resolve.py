@@ -68,6 +68,8 @@ def _roles(d, kind, pins):
     given = {p["name"].lower(): p for p in pins}
     said = d.get("roles") or {}
     if said and all(t in given for t in said.values()):     # the caller's roles say which pin is which, not its name
+        if kind == "blk":
+            return {k.lower(): given[t] for k, t in said.items()}
         by = ({"C": "d", "B": "g", "E": "s"} if d["type"] in BJT else {"D": "d", "G": "g", "S": "s", "B": "b"}) if kind == "t" \
             else dict(zip(said, "ab"))
         return {by[k]: given[t] for k, t in said.items()}

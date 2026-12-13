@@ -44,6 +44,17 @@ FAMILY = {"nmos": "mos", "pmos": "mos", "njfet": "jfet", "pjfet": "jfet", "npn":
 # roles of a terminal that is never wired, only named: it is kept beside the device's pins (`bare`)
 BARE = ("bulk", "body", "substrate", "well", "shield")
 NEEDED = {"mos": "DGS", "jfet": "DGS", "bjt": "CBE", "diode": "AK"}
+# a switch: the two ends of its channel are wired; every other terminal (its clock, the clock's
+# complement, a driver's supply) is named, not wired. `clock` roles are what its label shows.
+CHANNEL = ("a", "b", "channel")
+CLOCK = ("clock", "clk", "phase", "control")
+CLOCK_BAR = ("clock_b", "clockb", "clkb", "clock_bar", "complement")
+# an op-amp's terminals by role: (side of the triangle, sign); any other role stands at the bottom
+AMP_SIDE = {"inp": ("left", "+"), "in+": ("left", "+"), "noninverting": ("left", "+"),
+            "inn": ("left", "-"), "in-": ("left", "-"), "inverting": ("left", "-"), "in": ("left", ""),
+            "out": ("right", ""), "outp": ("right", "+"), "out+": ("right", "+"), "outn": ("right", "-"), "out-": ("right", "-"),
+            "supply": ("top", ""), "ground": ("bottom", ""), "cmfb": ("top", ""), "top": ("top", ""), "bottom": ("bottom", ""),
+            "left": ("left", ""), "right": ("right", "")}
 MOS_MODEL = re.compile(r"[np](mos|fet|ch)")
 RAIL = re.compile(r"^(vdd|vcc|avdd|dvdd|vss|gnd|vee|0|agnd|dgnd)")
 
@@ -77,6 +88,16 @@ def _mapped(info, guess):
     pins are found by role, never by the order the terminals come in. A family class (`mos`,
     `bjt`, ...) with no polarity takes `guess` ('n' or 'p', the model's)."""
     cls = info.cls
+    roles = [info.roles[i] if i < len(info.roles) else "" for i in range(len(info.terminals))]
+    if cls == "switch":
+        main = [i for i, r in enumerate(roles) if r in CHANNEL]
+        return ("ideal-switch", ("1", "2"), main) if len(main) == 2 else None
+    if cls in ("opamp", "block"):                  # a block's pins stand where an op-amp's of that role would
+        main = [i for i, r in enumerate(roles) if r not in BARE]
+        sides = [AMP_SIDE.get(roles[i], ("bottom", ""))[0] for i in main]
+        if cls == "opamp" and ("left" not in sides or "right" not in sides):
+            return None
+        return cls, tuple(info.terminals[i].lower() for i in main), main
     if cls in BY_POLARITY:
         cls = BY_POLARITY[cls][(info.polarity if info.polarity in ("n", "p") else guess) == "p"]
     typ = TYPE_OF_CLS.get(cls)
@@ -161,8 +182,15 @@ def _device(tokens, models, cells, notes, devices=None):
             term = [t.lower() for t in info.terminals]
             dev["roles"] = {p: term[i] for p, i in zip(how[1], how[2])}
             dev["bare"] = {term[i]: nodes[i].lower() for i, r in enumerate(info.roles)
-                           if r in BARE and i not in how[2] and i < len(term)}
-            return finish(how[0], how[1], [nodes[i] for i in how[2]])
+                           if (r in BARE or how[0] == "ideal-switch") and i not in how[2] and i < len(term)}
+            if how[0] == "ideal-switch":            # what its label shows: the clock, else its complement
+                clk = [nodes[i].lower() for i, r in enumerate(info.roles) if r in CLOCK and i < len(nodes)]
+                dev["clock"] = clk or [nodes[i].lower() for i, r in enumerate(info.roles) if r in CLOCK_BAR and i < len(nodes)]
+            elif how[0] in ("opamp", "block"):
+                dev["cell"] = cell
+                dev["sides"] = {term[i]: list(AMP_SIDE.get(info.roles[i], ("bottom", ""))) for i in how[2]}
+            kind = "hierarchical-symbol-" + cell if how[0] == "block" else how[0]
+            return finish(kind, how[1], [nodes[i] for i in how[2]])
         if how is not None:
             notes.append("`%s`: %d nodes for the %d terminals of %s; drawn as a block" % (name, len(nodes), len(info.terminals), cell))
         ports = cells.get(cell)
@@ -174,7 +202,7 @@ def _device(tokens, models, cells, notes, devices=None):
         signal = [p for p in low if not RAIL.match(p)]
         ins = [p for p in signal if AMP_IN.match(p)]
         outs = [p for p in signal if AMP_OUT.match(p)]
-        amp = len(outs) == 1 and 1 <= len(ins) <= 2 and len(ins) + len(outs) == len(signal)
+        amp = (len(outs) == 1 and 1 <= len(ins) <= 2 or len(outs) == len(ins) == 2) and len(ins) + len(outs) == len(signal)
         dev["cell"] = cell
         return finish("opamp" if amp else "hierarchical-symbol-" + cell, ports, nodes)
     if letter != "K":

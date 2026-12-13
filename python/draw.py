@@ -30,23 +30,28 @@ class Result:
     __slots__ = ("schema", "circuit", "contract", "notes", "outcome", "findings", "statements", "start")
 
 
-def draw(deck_text, statements_text="", *, devices=None, symbols=None, start=None):
+def draw(deck_text, statements_text="", *, devices=None, symbols=None, start=None, captions=None):
     """Draw a SPICE deck under its statements. Raises ValueError when the deck holds no device,
     or when `symbols` or `start` is not what it should be. `devices` {master: object with cls,
     polarity, terminals, roles, tags} says what the caller's masters are; `symbols` {unit,
     masters, classes} are the symbols to draw with; `start` is a placement `place` returned,
     to keep its devices where they stood (CONTROLS.md section 5). `Result.start` says what
-    became of it."""
-    r = _draw(deck_text, statements_text, devices, symbols, start, True)
+    became of it. `captions` {device name: text or [lines]} is written by each device, small,
+    under its name (a value, a size; a switch's phase): text, never geometry."""
+    r = _draw(deck_text, statements_text, devices, symbols, start, True, captions)
     if r.start["mode"] == "added" and r.findings:        # the kept devices leave no legal drawing: afresh
-        r = _draw(deck_text, statements_text, devices, symbols, start, False)
+        r = _draw(deck_text, statements_text, devices, symbols, start, False, captions)
     return r
 
 
-def _draw(deck_text, statements_text, devices, symbols, start, add):
+def _draw(deck_text, statements_text, devices, symbols, start, add, captions=None):
     schema, inline, notes = read_netlist(deck_text, devices=devices)
     if not schema["devices"]:
         raise ValueError("no device card in the deck" + ("; " + notes[0] if notes else ""))
+    cap = {str(k).lower(): [v] if isinstance(v, str) else [str(t) for t in v] for k, v in (captions or {}).items()}
+    for d in schema["devices"]:
+        if cap.get(d["name"].lower()):
+            d["caption"] = cap[d["name"].lower()]
     notes = notes + resolve(schema, symbols)
     text = "\n".join(t for t in (inline, statements_text) if t)
     c = Ckt(schema)
@@ -75,11 +80,11 @@ def _draw(deck_text, statements_text, devices, symbols, start, add):
     return r
 
 
-def place(deck_text, statements_text="", *, devices=None, symbols=None, start=None):
+def place(deck_text, statements_text="", *, devices=None, symbols=None, start=None, captions=None):
     """`draw`, as plain data: -> (placement, report). The placement is the drawing's schema
     (CONTROLS.md section 5: devices with position, turn and every pin's point, wires, labels,
     markers); the report holds `legal`, `findings`, `outcome`, `notes` and the `read_back` text."""
-    r = draw(deck_text, statements_text, devices=devices, symbols=symbols, start=start)
+    r = draw(deck_text, statements_text, devices=devices, symbols=symbols, start=start, captions=captions)
     report = {"legal": not r.findings, "findings": [list(f) for f in r.findings], "notes": list(r.notes),
               "outcome": [list(o) for o in r.outcome], "read_back": read_back(r),
               "start": r.start["mode"], "moved": r.start["moved"]}
