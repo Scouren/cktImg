@@ -125,6 +125,32 @@ class Shape(unittest.TestCase):
         self.assertEqual(x["MN1"] + x["MN2"], 2 * x["MTN"])
         self.assertEqual((x["MP1"], x["MP2"]), (x["MN1"], x["MN2"]))
 
+    def test_two_pairs_under_their_tails_share_one_axis_and_their_load(self):
+        r = draw(deck("cmfb"))                        # textbook dual-pair CMFB: one axis, the s2 load on it
+        x, at = drain_x(r.schema), {d["name"]: d for d in r.schema["devices"]}
+        axis = x["MTA"] + x["MTB"]
+        self.assertEqual((x["MA1"] + x["MB1"], x["MA2"] + x["MB2"], 2 * x["MN3"]), (axis, axis, axis))
+        self.assertLess(x["MA1"], x["MA2"])
+        side = lambda n: at[n]["gate_side"]           # each pair on its own tail: gates outward, the
+        self.assertEqual([side(n) for n in ("MA1", "MA2", "MB2", "MB1")], ["left", "right", "left", "right"])
+        self.assertEqual(r.findings, [])              # reference gates face each other in the middle
+
+    def test_a_part_in_parallel_with_a_flat_part_lies_beside_it(self):
+        at = {d["name"]: d for d in draw(deck("cmfb")).schema["devices"]}
+        for c, rr in (("CA", "RA"), ("CB", "RB")):    # R || C: one branch, the C one row off the R
+            self.assertEqual(at[c]["x"], at[rr]["x"])
+            self.assertEqual(abs(at[c]["y"] - at[rr]["y"]), 60)
+            self.assertFalse(at[c]["orient"]["upright"])
+        self.assertLess(at["CB"]["y"], at["RB"]["y"])  # each on the side away from the other branch
+        self.assertGreater(at["CA"]["y"], at["RA"]["y"])
+
+    def test_as_many_sources_as_sinks_on_one_node_stand_in_columns(self):
+        x = drain_x(draw(deck("cmfb")).schema)        # vc: MP2 over MN4, MPC over MNF
+        self.assertEqual((x["MP2"], x["MPC"]), (x["MN4"], x["MNF"]))
+
+    def test_a_wire_laid_early_is_laid_again_around_the_later_ones(self):
+        self.assertLessEqual(draw(deck("cmfb")).schema["crossings"], 1)   # cm over the pairs, not through their drains
+
     def test_a_matched_stage_is_the_mirror_image_of_its_copy(self):
         r = draw(HALVES)
         self.assertEqual(r.findings, [])

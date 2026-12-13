@@ -37,6 +37,14 @@ def orient_gates(c, k, X, groups, rows):
                 twins.append((l, r))
         elif kind == "mirrored" and p[0].name in X and p[1].name in X and p[0].kind == "t":
             twins.append(by_x(p[0].name, p[1].name))
+    for a, b in k.axes:                             # a pair on one source node whose gate is a named line (a
+        va, vb = c.by[a], c.by[b]                   # reference): still a differential pair, gates outward
+        s = va.net("s") if va.kind == "t" == vb.kind and va.net("g") != vb.net("d") else None
+        if (s and s == vb.net("s") and s not in k.view.rails and a in X and b in X and rows[a] == rows[b]
+                and a not in gate and b not in gate and va.net("g") != vb.net("g") and X[a] != X[b]
+                and va.net("g") != va.net("d") and vb.net("g") != vb.net("d")):
+            l, r = by_x(a, b)
+            gate[l], gate[r] = "left", "right"
     for a, b in k.cross:
         if a in X and b in X and rows[a] == rows[b] and a not in gate and b not in gate and X[a] != X[b]:
             l, r = by_x(a, b)
@@ -77,42 +85,53 @@ class Board:
     """The devices placed so far, for the parts still to attach."""
 
     def __init__(self, c, k, pitch=10 ** 9):
-        self.c, self.k, self.at, self.boxes, self.pitch = c, k, {}, [], pitch
+        self.c, self.k, self.at, self.boxes, self.pitch, self.names = c, k, {}, [], pitch, []
 
     def band(self, y):
         """Which band of the page the height y is in (`pitch` px from one band to the next)."""
         return (y + REACH) // self.pitch
+
+    def _name(self, v, x, y, o):
+        """The box of the name written over a part that lies flat, or None."""
+        t = symbols.label_box(v, o) if v.kind not in ("t", "blk") and not o.get("upright") else None
+        return (x + t[0], y + t[1] - 4, x + t[2], y + t[3]) if t else None
 
     def add(self, v, x, y, o):
         """Place v at (x, y) with orientation o; the caller has checked it is clear."""
         self.at[v.name] = (x, y, o)
         b = symbols.body(v, o)
         self.boxes.append((x + b[0], y + b[1], x + b[2], y + b[3]))
+        self.names.append(self._name(v, x, y, o))
 
     def lift(self, v):
         """Take v off the board again. -> where it stood (x, y, o)."""
         x, y, o = self.at.pop(v.name)
         b = symbols.body(v, o)
         self.boxes.remove((x + b[0], y + b[1], x + b[2], y + b[3]))
+        self.names.remove(self._name(v, x, y, o))
         return x, y, o
 
     def keep_out(self, box):
         """Reserve the box (x0, y0, x1, y1) px: no part attached later may stand in it."""
         self.boxes.append(box)
 
-    def free(self, v, x, y, o, pad=10):
-        """True when v at (x, y) would stand `pad` px clear of everything placed and reserved."""
+    def free(self, v, x, y, o, pad=10, names=False):
+        """True when v at (x, y) would stand `pad` px clear of everything placed and reserved;
+        with `names`, also clear of the names over flat parts, and its own name of theirs."""
         b = symbols.body(v, o)
-        x0, y0, x1, y1 = x + b[0] - pad, y + b[1] - pad, x + b[2] + pad, y + b[3] + pad
-        return not any(x0 < bx1 and bx0 < x1 and y0 < by1 and by0 < y1 for bx0, by0, bx1, by1 in self.boxes)
+        mine = [(x + b[0], y + b[1], x + b[2], y + b[3])] + ([self._name(v, x, y, o)] if names else [])
+        others = self.boxes + (self.names if names else [])
+        return not any(x0 - pad < bx1 and bx0 < x1 + pad and y0 - pad < by1 and by0 < y1 + pad
+                       for x0, y0, x1, y1 in filter(None, mine) for bx0, by0, bx1, by1 in filter(None, others))
 
-    def settle(self, v, x, y, o, step):
-        """Place v at (x, y), moved along `step` until it is clear of everything placed. The place
-        is first put on the 10 px grid: a caller's box edge need not be on it."""
+    def settle(self, v, x, y, o, step, names=False):
+        """Place v at (x, y), moved along `step` until it is clear of everything placed (with
+        `names`, of the names over flat parts too). The place is first put on the 10 px grid: a
+        caller's box edge need not be on it."""
         assert step != (0, 0)
         x, y = int(round(x / 10.0)) * 10, int(round(y / 10.0)) * 10
         for _ in range(400):
-            if self.free(v, x, y, o):
+            if self.free(v, x, y, o, names=names):
                 break
             x, y = x + step[0], y + step[1]
         self.add(v, x, y, o)
@@ -223,6 +242,22 @@ def _attach_part(board, v):
     return True
 
 
+def _attach_parallel(board, v, twin):
+    """D6: v lies beside its parallel twin, the same way round, one row above it or else below
+    (its name then under it), so each end taps the twin's with a short lead."""
+    x, y, o = board.at[twin.name]
+    if o.get("upright"):
+        return False
+    flip = o.get("flip", False) != (v.net("a") != twin.net("a"))
+    for dy in (60, 80, 100, 120):
+        for sy in (-1, 1):
+            at = dict(o, flip=flip, under=True) if sy > 0 else dict(o, flip=flip)
+            if board.free(v, x, y + sy * dy, at, names=True):
+                board.add(v, x, y + sy * dy, at)
+                return True
+    return False
+
+
 def _attach(c, k, board):
     """Place every device the rows and columns did not."""
     loop_of = {part: (c.by[host], [c.by[n] for n in parts]) for host, parts in k.loops for part in parts}
@@ -244,6 +279,8 @@ def _attach(c, k, board):
                 done = parts
             elif host is not None and len(pending) > len(parts) and host in pending:
                 continue                              # wait for the device it goes round
+            elif v.name in k.parallel and k.parallel[v.name] in board.at and _attach_parallel(board, v, c.by[k.parallel[v.name]]):
+                done = [v]
             elif v.kind == "blk":
                 done = [v] if _attach_block(board, v) else None
             else:
@@ -323,7 +360,7 @@ def _lanes(c, k, board, lay):
                     near, near_left = q, False
         if sp is not None and sq is not None and sp != sq:         # the end whose net stands further left looks left
             near, near_left = (p if sp < sq else q), True
-        board.settle(v, x, y, _flat(v, near, near_left), (0, -20))
+        board.settle(v, x, y, _flat(v, near, near_left), (0, -20), names=True)
         level[(band, ln)] = board.at[name][1]
 
 

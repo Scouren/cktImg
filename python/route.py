@@ -306,6 +306,26 @@ def _name_piece(c, schema, maze, key, net, points, by_point):
     _name_at(c, schema, maze, net, *(spot or ts[0][:4]))
 
 
+def _reroute(maze, keys, points, parts):
+    """Rip up and reroute: a wire laid early could not see the wires laid after it. Each wire
+    that crosses others is lifted and laid again around them all; the new one is kept when
+    it crosses less and leaves no more pieces, else the old one goes back. Most crossings first."""
+    for _ in range(2):
+        better = False
+        for key in sorted(keys, key=lambda q: (-maze.crossed(q), keys.index(q))):
+            before = maze.crossed(key)
+            if not before or len(points[key]) < 2:
+                continue
+            old = maze.take(key)
+            got = maze.connect(key, points[key])
+            if maze.crossed(key) < before and len(got) <= len(parts[key]):
+                parts[key], better = got, True
+            else:
+                maze.put(key, old)
+        if not better:
+            break
+
+
 def route(c, k, schema, groups=()):
     """Fill the stamped `schema` with wires, markers, labels and junctions. -> notes"""
     maze, notes = Maze(), []
@@ -355,21 +375,25 @@ def route(c, k, schema, groups=()):
     def span(key):
         xs, ys = [p[0] for p in points[key]], [p[1] for p in points[key]]
         return (max(xs) - min(xs)) + (max(ys) - min(ys))
-    for key in sorted(wired, key=lambda q: (span(q), q)):
+    order = sorted(wired, key=lambda q: (span(q), q))
+    fixed = {key for key in order if maze.edges.get(key) or maze.links.get(key)}   # wires laid by rule stay
+    parts = {key: maze.connect(key, points[key]) if len(points[key]) > 1 else [points[key]] for key in order}
+    _reroute(maze, [key for key in order if key not in fixed], points, parts)
+    for key in order:
         net = net_of[key]
-        parts = maze.connect(key, points[key]) if len(points[key]) > 1 else [points[key]]
+        parts_ = parts[key]
         segs = maze.segments(key)
         if segs:
             schema["wires"].append({"net": net, "segments": segs})
         schema["junctions"] += maze.junctions(key)
         by_point = {(t[0], t[1]): t for t in pieces[key]}
-        if len(parts) > 1:                             # the maze's last resort: join the pieces by name
-            lost = [by_point[p] for g in parts[1:] for p in g if p in by_point]
+        if len(parts_) > 1:                            # the maze's last resort: join the pieces by name
+            lost = [by_point[p] for g in parts_[1:] for p in g if p in by_point]
             where = ", ".join("%s.%s" % (t[4].name, t[5]) for t in lost) or "its port"
             notes.append("net %s: %d of its %d terminals joined by name, no clear path for a wire (%s)"
-                         % (net, sum(len(g) for g in parts[1:]), len(points[key]), where))
-        if len(parts) > 1 or cut[net] > 1 or (net in bare and port_at.get(key) is None):
-            for g in parts:
+                         % (net, sum(len(g) for g in parts_[1:]), len(points[key]), where))
+        if len(parts_) > 1 or cut[net] > 1 or (net in bare and port_at.get(key) is None):
+            for g in parts_:
                 if port_at.get(key) not in g:          # the port already names its piece
                     _name_piece(c, schema, maze, key, net, g, by_point)
     schema["crossings"], schema["bends"] = maze.crossings() + drawn, maze.bends()

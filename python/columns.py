@@ -64,7 +64,7 @@ def _fold(out, cluster, unit_of, ties, tall):
 
 def _units(c, k, flow_devs):
     """-> ({name: unit root}, {root: [names in deck order]}, set of lane unit roots)"""
-    lane = {v.name for v in c.devs if v.name not in k.upright and v.name not in k.around
+    lane = {v.name for v in c.devs if v.name not in k.upright and v.name not in k.around and v.name not in k.parallel
             and (v.kind == "blk" or v.name in flow_devs or v.name in k.flat)}
     parent = {v.name: v.name for v in c.devs if v.name in k.upright or v.name in lane}
 
@@ -98,6 +98,12 @@ def _units(c, k, flow_devs):
             if len(cands) == 1:
                 b, t = cands[0]
                 if (b.name, "bot") not in used and (t.name, "top") not in used and find(b.name) != find(t.name):
+                    parent[find(b.name)] = find(t.name)
+                    used.update(((b.name, "bot"), (t.name, "top")))
+        if not gate and not same and len(tops) == len(bots) >= 2 and len({v.pol for v in bots}) == 1 \
+                and len({v.pol for v in tops}) == 1 and bots[0].pol != tops[0].pol:
+            for b, t in zip(bots, tops):               # as many sources as sinks on one node: stacked in deck order
+                if mates(b, t) and (b.name, "bot") not in used and (t.name, "top") not in used and find(b.name) != find(t.name):
                     parent[find(b.name)] = find(t.name)
                     used.update(((b.name, "bot"), (t.name, "top")))
     image, stands = {}, {}                             # a part on a rail stands in the column of a device it loads

@@ -126,13 +126,16 @@ and `python/route.py`):
 | W1 | ground is a symbol at each pin |
 | W2 | a supply of up to four pins is one bar; a symbol at each pin beyond |
 | W3 | any other net is one wire while its pins stand near; a net that spans far is cut where its pins stand apart, the pieces joined by name. `net x : signal` keeps it one wire |
-| W4 | wires run level and upright, and straight where they can: a rail runs past its pins so each taps it, a part hanging on a net taps the wire that passes it. A 45-degree stroke is used only in the X where a cross-coupled pair swaps its two gate wires |
+| W4 | wires run level and upright, and straight where they can: a rail runs past its pins so each taps it, a part hanging on a net taps the wire that passes it. A 45-degree stroke is used only in the X where a cross-coupled pair swaps its two gate wires. Once every wire is down, one that crosses others is laid again around them and kept if it crosses less |
 | W5 | with no `flow`, devices stand left to right in the order the deck first names them |
 | D1 | a cross-coupled pair shares a row, looks inward and draws its X, with its tail on the axis, whether or not you match it |
 | D2 | every image of a matched pair mirrors about the pair's axis unless a stage separates them |
 | D3 | a series string of parts with one end on a rail is one column |
 | D4 | a series string from a device's output back to its input (Miller compensation) lies in one row on the input's side |
 | D5 | a part between a supply and a ground stands upright, the supply's end up |
+| D6 | a part in parallel with a flat part (an R \|\| C) lies beside it, one row off, its ends tapping the other's |
+| D7 | the one part on the node that two mirrored columns share (the load of two tied drains) stands on their axis |
+| D8 | as many sources as sinks on one node (two PMOS over two NMOS) stand in columns, paired in deck order |
 
 A drawing much wider than it is tall is folded into bands, like lines of text. A band never
 splits a stage, a `flow`, or devices a `match` holds to one row; nets that run from one band
@@ -213,7 +216,7 @@ slvt sram thick_ox finfet` are drawn as a small text badge by its name (class `b
 the SVG; the badge is not geometry), and no other tag is.
 
 **`captions`**: `{device name: text or [lines]}`, written small under the device's name (a
-value, a size) and given room beside a transistor's column; a switch's caption replaces its
+value, a size; inside a block's box, under its name) and given room beside a transistor's column; a switch's caption replaces its
 clock as its label. Text only, never geometry. `render_svg(schema, negative=nets)` draws those
 ground nets as a named bottom rail (a negative supply) instead of the ground symbol.
 

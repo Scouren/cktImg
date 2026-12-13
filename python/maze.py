@@ -310,6 +310,26 @@ class Maze:
         mine = set(cells)
         return [[(c[0] * CELL, c[1] * CELL) for c in sorted(g & mine)] for g in groups if g & mine]
 
+    def take(self, net):
+        """Lift the wire of `net` off the grid (its pins stay). -> what `put` lays back."""
+        mine = lambda grid: {cell for cell, n in grid.items() if n == net}
+        snap = (self.edges.pop(net, set()), self.tree.pop(net, set()), mine(self.h), mine(self.v), mine(self.node))
+        for grid, cells in zip((self.h, self.v, self.node), snap[2:]):
+            for cell in cells:
+                del grid[cell]
+        return snap
+
+    def put(self, net, snap):
+        """Lay back a wire `take` lifted; the grid holds nothing of `net` before."""
+        self.take(net)
+        self.edges[net], self.tree[net] = snap[0], snap[1]
+        for grid, cells in zip((self.h, self.v, self.node), snap[2:]):
+            grid.update(dict.fromkeys(cells, net))
+
+    def crossed(self, net):
+        """How many times the wire of `net` crosses another net's."""
+        return sum(1 for cell, n in self.h.items() if cell in self.v and (n == net) != (self.v[cell] == net))
+
     def lay(self, net, points):
         """Lay a wire of `net` along the given px points (each step straight, on the grid),
         outside the search. The points become part of the net's tree."""

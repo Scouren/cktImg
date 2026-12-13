@@ -173,6 +173,13 @@ class Badges(unittest.TestCase):
         self.assertEqual(self.texts(render_svg(r.schema, r.circuit)), [])
 
 
+class BlockCaptions(unittest.TestCase):
+    def test_a_controlled_source_is_written_with_its_caption_inside_its_box(self):
+        r = draw("E1 out 0 inp inn 0.5\n", captions={"E1": "x0.5"})
+        svg = render_svg(r.schema, r.circuit)
+        self.assertEqual(re.findall(r">(E1|x0\.5)<", svg), ["E1", "x0.5"])   # the name, then the gain under it
+
+
 class Place(unittest.TestCase):
     def test_placement_and_report_are_plain_data(self):
         p, rep = place(DECK, "", devices=DEVICES, symbols=SYMBOLS)

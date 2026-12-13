@@ -68,6 +68,8 @@ class Axes:
             for u, w, pa, pb in mirrors + k.images:    # the contract's mirrors, then every other image in the cluster
                 if {pa, pb} != {a, b} or u not in unit_of or w not in unit_of or frozenset((u, w)) in own:
                     continue                           # a pair with its own tail stands as its own group
+                if frozenset((a, b)) in over and (u, w, pa, pb) not in mirrors:
+                    continue                           # a pair over another's half: the outer group places the rest
                 uu, uw = unit_of[u], unit_of[w]
                 if uu == uw or uu in of or uw in of or cluster[uu] != cluster[ua] or cluster[uw] != cluster[ua]:
                     continue
@@ -99,6 +101,26 @@ class Axes:
             if side is None or p["sub"][side] is not None or self.root(pi) == gi:
                 continue
             p["sub"][side], g["parent"] = gi, pi
+        for gi, g in enumerate(self.groups):           # the one part on the node the innermost mirrored columns share
+            inner = [(self.groups[g["sub"][0]]["right"][0], self.groups[g["sub"][1]]["left"][0])] if None not in g["sub"] else []
+            for l, r in inner + list(zip(g["left"], g["right"])):
+                u = self._node_part(c, k, unit_of, cluster, lane_units, l, r)
+                if u is not None:
+                    of[u] = gi
+                    g["on"].append(u)
+                    break
+
+    def _node_part(self, c, k, unit_of, cluster, lane_units, l, r):
+        """The unit standing alone on a net that columns l and r share (the load of two drains
+        tied across the axis), or None. It stands on the axis between them, as a tail does."""
+        nets = lambda u: {v.net(p) for m in self.members[u] for v in [c.by[m]] for p in (("d", "s") if v.kind == "t" else ("a", "b"))}
+        for net in sorted((nets(l) & nets(r)) - k.view.rails - {None}):
+            others = {unit_of.get(v.name) for v, p in k.view.branch_pins(net)} - {l, r}
+            if len(others) == 1:
+                u = others.pop()
+                if u is not None and u not in self.of and u not in lane_units and cluster[u] == cluster[l]:
+                    return u
+        return None
 
     def root(self, gi):
         """The outermost group that `gi` stands in."""
