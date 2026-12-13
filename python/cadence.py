@@ -99,8 +99,9 @@ def symbols_from(masters=None, instances=None, classes=None, grid=0.0625, target
             x0, y0, x1, y1 = [Fraction(v).limit_denominator(10 ** 6) / pitch for v in s["box"]]
             box = [min(x0, x1), -max(y0, y1), max(x0, x1), -min(y0, y1)]
             wired = [(p["x"], p["y"]) for p in sym["pins"] if not p.get("hidden")]
+            every = [(p["x"], p["y"]) for p in sym["pins"]]
             if any(box[0] < x < box[2] and box[1] < y < box[3] for x, y in wired):
-                pb = _pin_box(wired)                  # Virtuoso's box holds the labels: the wired pins' own box,
+                pb = _pin_box(wired, every)           # Virtuoso's box holds the labels: the pins' own box,
                 if all(not (pb[0] < x < pb[2] and pb[1] < y < pb[3]) for x, y in wired):
                     box = pb
                 else:                                 # else (a block, pins all round) each inside pin's nearest edge comes to it
@@ -114,14 +115,16 @@ def symbols_from(masters=None, instances=None, classes=None, grid=0.0625, target
     return out
 
 
-def _pin_box(pts):
+def _pin_box(pts, every=None):
     """The box of the wired pins (pitch units, y down), every pin on an edge and none on a corner:
     a flat axis opens by one pitch each way. A corner pin is a side pin (a generated cell symbol:
     inputs in a column on the left, outputs on the right), so the top or bottom moves out one pitch;
     unless its column is only pins at the top and bottom (a PDK MOS: D over S, G left), then that
-    column's side moves out instead."""
-    x0, x1 = min(x for x, _ in pts), max(x for x, _ in pts)
-    y0, y1 = min(y for _, y in pts), max(y for _, y in pts)
+    column's side moves out instead. `every` (all the pins, hidden ones too) sets the extent: a hidden
+    pin (a switch's clock) is still a terminal in Virtuoso, so no wire or symbol may come to it."""
+    every = every or pts
+    x0, x1 = min(x for x, _ in every), max(x for x, _ in every)
+    y0, y1 = min(y for _, y in every), max(y for _, y in every)
     if x0 == x1:
         x0, x1 = x0 - 1, x1 + 1
     if y0 == y1:
