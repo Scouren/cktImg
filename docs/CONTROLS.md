@@ -359,7 +359,21 @@ The same circuit around one axis (pair in the middle, branches flanking it):
 The decks in `tests/decks/` carry their statements inline; `docs/gallery/` holds what each
 draws.
 
-## 6. Virtuoso: `cktimg.cadence`
+## 6. With a schematic editor: `cktimg.cadence`, the worked example
+
+`cadence.py` is how cktImg is used alongside a schematic editor, written out for Cadence
+Virtuoso: the editor's own symbols go in, and what comes out is what the editor has to create.
+Nothing else in cktImg depends on it. For another editor, start from it: the four calls stay
+the same, and three things change with the editor.
+
+- Its symbols: where each pin is, its grid, and which way y grows (`symbols_from` takes y up).
+- Its names for the eight orientations. `orient(rotation, mirror)` gives Virtuoso's; an editor
+  that mirrors about the vertical axis and then turns clockwise, as cktImg does (xschem), can
+  use `rotation` and `mirror` as they are.
+- How it is told: a file format, or calls to its API, one for each instance, wire, pin and
+  label of the plan.
+
+The calls:
 
     table = cadence.symbols_from(masters=..., instances=..., classes=..., grid=0.0625)
     placement, report = place(deck, statements, devices=devices, symbols=table)

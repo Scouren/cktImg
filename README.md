@@ -115,6 +115,13 @@ SpiceRack's `Circuit.draw()` and `Circuit.place()` call it in-process, passing t
 (`devices=`: a sky130 `X` instance is a transistor, not a box) and a caller's `symbols=`, and
 `place` returns the placement and report as plain data; see `docs/CONTROLS.md`, section 5.
 
+## With a schematic editor
+
+cktImg can place an editor's own symbols and hand back what to create there: instances, wires,
+pins and net labels, checked against the netlist. [`python/cadence.py`](python/cadence.py) is
+the worked example, for Cadence Virtuoso; the manual says
+[what to change for another editor](docs/CONTROLS.md#6-with-a-schematic-editor-cktimgcadence-the-worked-example).
+
 ## Status
 
 Built and measured, not finished. Every one of the 5,232 decks of the corpus draws legally,
