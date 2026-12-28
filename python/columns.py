@@ -343,8 +343,8 @@ def assign_columns(c, k, room=None, tall=None):
                     b_before[rep[ua]].add(rep[ub])
 
         def key_of(key):                               # a hanging part sorts right after its host
-            if key[0] == "u" and key[1] in host and host[key[1]] in rep:
-                h = rep[host[key[1]]]
+            h = rep.get(host.get(key[1])) if key[0] == "u" else None
+            if h in blocks:                            # not one that stands already, as an image of the other stage
                 return (blocks.index(h), 1, blocks.index(key))
             return (blocks.index(key), 0, 0)
         b_order, cut = _topo(blocks, b_before, key=key_of)

@@ -57,6 +57,13 @@ class Fixtures(unittest.TestCase):
         place = lambda r: [(d["name"], d["x"], d["y"], sorted(d["terminals"].items())) for d in r.schema["devices"]]
         self.assertEqual(place(a), place(b))
 
+    def test_a_part_that_hangs_from_the_image_of_a_stage_is_drawn(self):
+        for load in ("C1 b 0 1p", "M3 b x 0 0 n", "M3 vdd x b 0 n"):
+            with self.subTest(load=load):
+                r = draw("M1 a in 0 0 n\nR1 vdd a 1k\nM2 b a 0 0 n\nR2 vdd b 1k\n%s\n" % load,
+                         "stage one : m1 r1\nstage two : m2 r2\nmatch one two\n")
+                self.assertEqual(r.findings, [])
+
 
 if __name__ == "__main__":
     unittest.main()
