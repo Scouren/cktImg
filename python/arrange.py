@@ -176,7 +176,8 @@ def _arrange(schema, c, k, hints, loose, looks, lone, apart, search):
             e.open[f.nets[p]].remove(p)
     got.refused = e.notes + [(o[4], _because(o, why)) for o, why in s.refused if o not in e.meek] + [(t, "one side is held by something its image has not: give the wires or the orders of both sides") for t in s.uneven]
     got.hints = e.hints
-    got.bent, got.tight, got.routed, got.named = s.bent, s.tight, {n for n, ps in e.open.items() if ps}, _name(f, apart)
+    said = {"note %d" % i: "`%s`" % line for i, (*_, line) in enumerate(e.words)}      # a note is called by its own line
+    got.bent, got.tight, got.routed, got.named = s.bent, [tuple(said.get(t, t) for t in two) for two in s.tight], {n for n, ps in e.open.items() if ps}, _name(f, apart)
     stamp(f, schema, c, e.asked | e.mine, e.hidden)
     turned, unreached = _join(schema, c, f, e.open)
     got.after = form.read(schema, Ckt(schema))

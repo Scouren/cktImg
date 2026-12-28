@@ -12,8 +12,9 @@ import subprocess
 import sys
 import unittest
 from unittest import mock
-from cktimg import describe, draw, form, paths, place, room, short, suggest
+from cktimg import arrange, describe, draw, form, paths, place, room, short, suggest
 from cktimg.circuit import Ckt
+from cktimg.report import changed
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DECKS = sorted(os.listdir(os.path.join(HERE, "decks")))
@@ -573,6 +574,26 @@ class Trial(Case):
         lines += ["wire x%s.%d upright : x%s x%s.x" % (n[0], int(n[1]) + 2, n[0], n) for n in cells]
         for gone in lines:
             self.assertEqual(draw(deck, "\n".join(l for l in lines if l != gone)).findings, [], gone)
+
+    def test_a_line_of_wire_that_goes_elsewhere_is_told(self):
+        """One that holds no pin, too: only other lines of its net."""
+        deck, hints = self.deck("starved_ring.sp")
+        before = json.loads(json.dumps(draw(deck, "\n".join(hints)).schema))
+        above = next(h for h in hints if h.startswith("above n3.fb"))
+        moved = changed(draw(deck, self.changed(hints, (above, "above mnc1 n3.fb"))), before)
+        self.assertRegex(moved, r"net n3 runs on another side of .*mpc1")
+        self.assertEqual(changed(draw(deck, "\n".join(hints)), before), "changed since the last drawing: nothing\n")
+
+    def test_a_note_without_room_is_called_by_its_line(self):
+        solve = arrange.settle
+
+        def stuck(*args):
+            s = solve(*args)
+            s.tight = [("note 1", "vdd")]
+            return s
+        with mock.patch.object(arrange, "settle", stuck):
+            got = place(self.deck("ota5.sp")[0], "row m1 m2\nnote : a title\nnote over m1 : a pair")[1]["read_back"]
+        self.assertIn("crowded   `note over m1 : a pair` and vdd: the note has no room there", got)
 
     def test_a_routed_wire_keeps_off_writing_and_off_an_x(self):
         """One order, and all the rest is the router's: it has room where it leaves a pin, and nothing runs between the ends of an X."""

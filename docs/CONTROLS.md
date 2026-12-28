@@ -91,7 +91,7 @@ other distances follow from what has to fit between.
 | `refused`, `partly` | it is not, or not all of it; below it, why: the line of yours it goes against, the names there are, or what is missing |
 | `bent` | a pin reaches its line by a detour |
 | `named` | the net is in pieces, so its name was written on this one |
-| `crowded` | two things, devices or lines of wire, found no room; say an order for them |
+| `crowded` | two things, devices, lines of wire or a note (by its own line), found no room; say an order for them, or for what stands around the note |
 | `note` | among others `as without hints:` a text in the way that the plain drawing has too |
 | `no more` | a statement that a hint overrules |
 | `left to right`, `top to bottom` | the page: what stands in one line is between two bars, in the order it stands there, lines of wire last |

@@ -65,7 +65,7 @@ def of_hints(result):
     out += ["no more   %s: a hint has it another way" % t for t in dict.fromkeys(lost)]
     out += ["bent      %s reaches %s by a bend: it does not look along that line, or something stands in the way" % b for b in got.bent]
     out += ["named     %s: its net is drawn in pieces, so its name is written on it" % r for r in got.named]
-    out += ["crowded   %s and %s: no order lets them apart; say one with left or above" % p for p in got.tight]
+    out += ["crowded   %s and %s: %s" % (*p, "the note has no room there; an order for what stands around it makes some" if "`" in p[0] + p[1] else "no order lets them apart; say one with left or above") for p in got.tight]
     f = got.after
     for axis, way in ((0, "left to right"), (1, "top to bottom")):
         rows = [sorted(row, key=lambda t: (f.place(t, 1 - axis) is None, f.place(t, 1 - axis) or 0, t)) for row in form.order(f, axis)]
@@ -90,12 +90,11 @@ def changed(result, before):
     marks = lambda f, net: sorted((p, k) for p, k in f.said.items() if f.nets.get(p) == net) + sorted(k for m, k in f.marks.items() if f.net(m[1:]) == net)
     out = ["%s faces another way" % d for d in both if not form.same_ways(now, was, d)] + ["%s is new" % d for d in now.devs if d not in was.devs]
     out += ["net %s is wired another way" % n for n in sorted(now.names) if lines(now, n) != lines(was, n) or marks(now, n) != marks(was, n)]
-    where = lambda f, r: {d: f.place(d, int(f.runs[r][0])) > f.at[r][int(f.runs[r][0])] for d in both}
-    kinds = lambda f: {(f.net(r), level, *sorted(m for m in ms if m in f.pins)): r for r, (level, ms) in f.runs.items()}
-    new, old = kinds(now), kinds(was)
-    for q in sorted(q for q in new if q in old and len(q) > 2 and not any("net %s is" % q[0] in w for w in out)):       # the same line, on another side of things
-        passed = [d for d, after in where(now, new[q]).items() if after != where(was, old[q])[d]]
-        out += ["net %s runs on another side of %s" % (q[0], " ".join(passed))] if passed else []
+    side = lambda f, r: [d for d in both if f.place(d, int(f.runs[r][0])) > f.at[r][int(f.runs[r][0])]]       # what lies beyond a line
+    kinds = lambda f, net: sorted((level, sorted(m for m in ms if m in f.pins), side(f, r)) for r, (level, ms) in f.runs.items() if f.net(r) == net)
+    for n in sorted(n for n in now.names if not any("net %s is" % n in w for w in out)):       # the same lines, on another side of things
+        passed = {d for a, b in zip(kinds(now, n), kinds(was, n)) for d in {*a[2]} ^ {*b[2]}}
+        out += ["net %s runs on another side of %s" % (n, " ".join(d for d in both if d in passed))] if passed else []
     order = [d for d in form.differ(now, was) if d.split()[0] in form.WORDS and all(t in both for t in d.split()[1:])]
     out += order[:MANY] + (["and %d more pairs in another order" % (len(order) - MANY)] if len(order) > MANY else [])
     return "changed since the last drawing:%s\n" % ("".join("\n  %s" % w for w in out) or " nothing")
