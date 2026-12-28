@@ -111,7 +111,15 @@ other distances follow from what has to fit between.
 
 After each step read the two page lines and `no hint asked for this`: what is still not as you
 want it stands there in words you can give back. When you take a line out, look for others that
-name what it made: `wire x.2 ...` gone, a line that joins `x.2` is `refused` or `partly`.
+name what it made: `wire x.2 ...` gone, a line that joins `x.2` is `refused` or `partly`. A `name`
+line gone, the net is wired again as without hints, its port with it.
+
+Two answers that need a second look:
+
+- `a wire of net rst runs through the sign vdd`: name the pin whose sign is in the way, `name vdd :
+  x1.en`, in place of a `sign` line of yours that names it. It carries the net's name then, no sign.
+- `a wire of net n3 enters MN1`, and MN1 has a pin on n3: the pin looks away from the line it is to
+  join. Turn it, `face mn1 : g left`.
 
 ### An example
 
@@ -219,9 +227,13 @@ pin for a bus (`t[0..15]`) gets that bus as one wire or one name at the pin.
 hints. A note then goes to the nearest clear place; where there is none beside its things, its line is
 `partly`, and any hint about places opens one. The texts a calling tool gives stand under the page.
 
+Any hint about places sets all distances anew; the order, the turns and the wiring of what it does
+not name stay.
+
 What a hint does not do: it does not move a device you do not name past another, unless the two
 are wired in one straight line with something you do name, there is no room otherwise, or the page
-would get much longer for nothing. `--since` lists what did move, and which nets run elsewhere.
+would get much longer for nothing. `--since` lists what did move, and which nets run elsewhere; it
+does not tell of a wire that only shifted and passed no device.
 
 Known limits: a drawing with hints takes about 0.3 s for ten devices, seconds for fifty, and a
 minute at worst. In about 1 of 100 drawings a text ends up over another, or under a wire; the
