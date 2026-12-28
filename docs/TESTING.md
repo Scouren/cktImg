@@ -27,7 +27,7 @@ layer below names its **oracle**: the independent thing that says the output is 
 | a hint is not what the drawing shows, or it says "shown" and is not | the finished drawing read back by `form.read` from its geometry alone; what a line asks is written by hand in the test, from the manual | `tests/test_hints.py` |
 | the hints cannot say something a drawing has | the round trip: a drawing written as hints, drawn from those lines with nothing under them, compared by `form.differ` | `tests/test_hints.py` on the fixtures; `tools/roundtrip.py` on the corpus (nightly) |
 | a hint moves what it does not name | metamorphic: the drawing with and without the line; the pairs it does not name keep their order. Notes and `hide` alone leave every point of a drawing where it is | `tests/test_hints.py`; `tools/roundtrip.py --local`, `--still` |
-| a drawing without hints changes | the drawings of commit 515b449d, kept as hashes | `tests/drawn.json`, by `tests/test_fixtures.py` |
+| a drawing without hints changes | the drawings of commit 54c0d10a, kept as hashes | `tests/drawn.json`, by `tests/test_fixtures.py` |
 | a shorthand means more than its definition | `--expand` drawn again is the same drawing | `tests/test_hints.py` |
 | a broken line crashes the tool | 150 random lines of the language's own words | `tests/test_hints.py` |
 | writing lies on writing or on a symbol, or a wire runs through it | `gates.written`, from the boxes of the texts, on every drawing with hints | every `draw()` with a hint |

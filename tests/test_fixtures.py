@@ -41,7 +41,7 @@ class Fixtures(unittest.TestCase):
                 self.assertEqual(render_svg(a.schema, a.circuit), render_svg(b.schema, b.circuit))
 
     def test_no_drawing_changes_that_no_new_statement_asks_to_change(self):
-        """`drawn.json` was written at 515b449d: each deck with its statements, and with none."""
+        """`drawn.json` was written at 54c0d10a: each deck with its statements, and with none."""
         with open(os.path.join(os.path.dirname(__file__), "drawn.json")) as f:
             before = json.load(f)
         for path in DECKS:
