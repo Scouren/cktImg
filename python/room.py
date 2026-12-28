@@ -92,6 +92,11 @@ def rectangles(f):
             x, y = dx + long * ex, dy + long * ey
             out.append(Rect(at, [(d, min(dx, x)), (d, min(dy, y)), (d, max(dx, x)), (d, max(dy, y))], "w", {d}, f.nets[p], ex != 0))
         box(d, mark, "t", {d})
+    on = {m for _, ms in f.runs.values() for m in ms}.union(f.said, *({a + ".g", b + ".g"} for a, b in f.cross))
+    for p, (d, dx, dy, ex, ey) in f.pins.items():      # one the router will wire: it leaves the way it looks
+        if p in f.nets and p not in on and p[-2:] not in (".b", ".x"):
+            x, y = dx + STEP * ex, dy + STEP * ey
+            out.append(Rect(at, [(d, min(dx, x)), (d, min(dy, y)), (d, max(dx, x)), (d, max(dy, y))], "w", {d}, f.nets[p], ex != 0))
     for name, (w, h) in [*f.blocks.items(), *((n, q[2:]) for n, q in f.heads.items())]:
         box(name, (0, 0, w, h), "t", {name})
     for m, kind in f.marks.items():

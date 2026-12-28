@@ -574,6 +574,12 @@ class Trial(Case):
         for gone in lines:
             self.assertEqual(draw(deck, "\n".join(l for l in lines if l != gone)).findings, [], gone)
 
+    def test_a_routed_wire_keeps_off_writing_and_off_an_x(self):
+        """One order, and all the rest is the router's: it has room where it leaves a pin, and nothing runs between the ends of an X."""
+        for name, line in (("cascode.sp", "row M4 M5"), ("cascode.sp", "column M2 M3"), ("clamp.sp", "column Q2 Q3"), ("cmfb.sp", "row RA CB"), ("latch.sp", "row MP1 MTP"),
+                           ("latch.sp", "column MP2 MTP"), ("lcvco.sp", "column M2 C1")):
+            self.assertEqual(draw(self.deck(name)[0], line).findings, [], (name, line))
+
     def test_the_same_input_gives_the_same_drawing(self):
         """Whatever order Python keeps a set in: that differs from run to run."""
         code = ("import sys, json; sys.path.insert(0, %r); import _src; from cktimg import draw; "

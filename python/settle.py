@@ -59,7 +59,7 @@ def settle(form, orders, kept=(), even=(), near=(), loose=(), had=(), search=Fal
             undone |= meet
             continue
         if best is None or bad < best[0]:
-            best = bad, s, set(gone), hurt, set(bends)
+            best = bad, s, set(gone), hurt, set(bends), form
         if squeeze:                                    # an order of the plain drawing, or a push, that leaves something no room
             gone |= squeeze
             continue
@@ -70,7 +70,7 @@ def settle(form, orders, kept=(), even=(), near=(), loose=(), had=(), search=Fal
                 bends |= {(m, r.run) for m in form.runs[r.run][1] if m in form.pins and not form.pins[m][3 + r.level]}
         if len(loose) + len(bends) == size:
             break
-    bad, s, gone, hurt, was_bent = best
+    bad, s, gone, hurt, was_bent, form = best
     loose = set(s.loose)
     for _ in range(TRIES // 10 if bad[0] else 0):      # what touches because its push was taken back gets it again
         back = {(n, t, u, "push") for a, b, ways in s.crowded if hurts(a, b) for n, (t, _), (u, _), _ in ways} & gone

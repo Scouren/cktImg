@@ -7,6 +7,7 @@ places, and the router joins what no hint speaks of.
 What no hint names keeps its order, its turn and its way of wiring from the plain drawing, and gives way
 where it goes against a hint: a hint is a local edit.
 """
+import collections
 import copy
 import re
 from . import form, gates, hints as H, route as R, short, symbols, truth
@@ -19,6 +20,7 @@ from .settle import WIDE, settle
 
 
 AGAIN = 6                                              # goes at a drawing whose kept wires meet others
+OVER = 60                                              # what a wire pays a cell to run through writing: as good as any way round
 
 
 class Read:
@@ -294,6 +296,9 @@ def _join(schema, c, f, open_):
         for a, b in segments(f, run):
             maze.lay(f.net(run), [a, b])
     alone = {}                                         # net -> the ends of its X no line goes on from, and the way one would
+    for a, b in f.cross:                               # its slanted wires are none the maze knows: nothing runs between their ends
+        (x0, y0), (x1, y1) = f.spot(a + ".g"), f.spot(a + ".x")
+        maze.block(min(x0, x1) + CELL, min(y0, y1), max(x0, x1) - CELL, max(y0, y1))
     for pair in f.cross:                               # a wire goes on from the end of an X, not from its gate
         for d, way in zip(sorted(pair, key=lambda d: f.spot(d + ".g")), (1, -1)):
             gate, end = f.spot(d + ".g"), f.spot(d + ".x")
@@ -321,6 +326,12 @@ def _join(schema, c, f, open_):
     for p in (p for p in f.said if p not in f.look):
         (x, y), (ex, ey) = f.spot(p), f.pins[p][3:]
         maze.block(min(x + ex * CELL, x + 2 * ex * CELL), min(y + ey * CELL, y + 2 * ey * CELL), max(x + ex * CELL, x + 2 * ex * CELL), max(y + ey * CELL, y + 2 * ey * CELL))
+    out = collections.defaultdict(set)                 # the cells just outside a device's own pins: its wires leave there, over its writing or not
+    for x, y, ex, ey, v, _ in (t for pins in terms.values() for t in pins):
+        out[v.name] |= {(x // CELL + ex * n, y // CELL + ey * n) for n in range(3)}
+    for who, _, b in gates.texts({**schema, **{key: [m for m in schema[key] if tuple(m["at"]) not in left] for key in ("markers", "labels")}}, c)[0]:
+        for cell in {(i, j) for i in range(int(-(-(b[0] + 3) // CELL)), int((b[2] - 3) // CELL) + 1) for j in range(int(-(-b[1] // CELL)), int(b[3] // CELL) + 1)} - out[who]:
+            maze.dear[cell] = max(maze.dear.get(cell, 0), OVER)
     todo = sorted({**dict.fromkeys(alone, ()), **open_}.items(), key=lambda n: (len(n[1]), n[0]))
     for net, ends in todo:                             # where the names stand comes first: no wire goes over one
         for m in (m for m in ends if m in f.marks):
