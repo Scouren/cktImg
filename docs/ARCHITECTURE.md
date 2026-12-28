@@ -175,8 +175,9 @@ judged by `truth`.
   drawing does not show.
 - **No hint, no difference.** Without a hint nothing of `form`, `hints`, `settle`, `ink` or `arrange`
   runs, and the drawing is byte for byte the one of the stages above.
-- **A hint that names nothing changes nothing.** The plain drawing's orders and wires give way only
-  for what a hint asks or what would touch.
+- **Hints that say nothing about places move nothing.** `note`, `hide` and refused lines leave every
+  point as it is (`arrange._as_it_stands`). Otherwise the plain drawing's orders and wires give way
+  only for what a hint asks or what would touch.
 - **The language is complete.** `lines.write(form)` alone, with nothing of the drawing under it,
   gives that form back (`tools/roundtrip.py` counts how often).
 - **Same input, same bytes.** No clock, no randomness, no dependence on set order: two

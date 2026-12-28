@@ -55,9 +55,15 @@ def local(deck, text, **given):
 
 
 def still(deck):
-    """-> ([], what differs from the plain drawing, and what is illegal, when the one hint is a title)."""
-    plain, r = draw(deck), draw(deck, "note : a title")
-    return [], form.differ(*(form.read(q.schema, Ckt(q.schema)) for q in (plain, r))) + ["illegal: %s" % t for _, t in r.findings]
+    """-> ([], what is not where it was in the plain drawing, to the pixel, and what is newly faulty, when the hints say nothing about
+    places: a title, a heading over one part, all texts hidden)."""
+    deck = re.sub(r"(?m)^\*@.*\n", "", deck)
+    plain = draw(deck)
+    names = [d["name"] for d in plain.schema["devices"]]
+    r = draw(deck, "note : a title\nnote over %s : a heading\nhide %s" % (names[len(names) // 2], " ".join(n + ".text" for n in names)))
+    at = lambda q: {**{d["name"]: (d["x"], d["y"], d["terminals"]) for d in q.schema["devices"]}, "a wire": q.schema["wires"], "a mark": [(m["net"], m["at"]) for m in q.schema["markers"] + q.schema["labels"]]}
+    was, now = at(plain), at(r)
+    return [], ["%s moved" % n for n in was if was[n] != now[n]] + ["illegal: %s" % t for _, t in r.findings if (_, t) not in plain.findings]
 
 
 def decks(args):

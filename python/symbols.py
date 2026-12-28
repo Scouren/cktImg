@@ -222,8 +222,8 @@ def writing(dev, o):
 
 def words(dev, o, alone=False):
     """[(x0, y0, x1, y1)]: the box of each text written by a device, to the letter; `alone`: only its name is."""
-    if alone:
-        return [plain_name(dev, o)[:4]]
+    if alone:                                          # a block of our own has its name inside
+        return [plain_name(dev, o)[:4]] if dev.sym is not None or dev.kind != "blk" else []
     if dev.sym is not None and dev.sym.says:
         return [turn_box(_matrix(dev, o), b) for b in dev.sym.says]
     box = writing(dev, o) or label_box(dev, o)

@@ -13,8 +13,8 @@ from . import form, gates, hints as H, route as R, short, symbols, truth
 from .circuit import Ckt
 from .maze import CELL, Maze
 from .lines import write
-from .ink import GRID, level, notes, segments, spread, stamp, tag
-from .room import in_the_way
+from .ink import GRID, hide, level, notes, segments, spread, stamp, tag
+from .room import beside, in_the_way
 from .settle import WIDE, settle
 
 
@@ -51,6 +51,10 @@ def arrange(schema, c, k, hints):
     plain, loose = copy.deepcopy({key: schema[key] for key in schema if key != "devices"}), set()
     where = [(d["x"], d["y"], d["orient"]) for d in schema["devices"]]
     looks, lone, apart = {}, set(), set()
+    before = form.read(schema, c)
+    e = _edit(before, c, k, hints)
+    if not {h.of or h.text for h in e.hints if h.verb not in ("note", "hide")} - {t for t, _ in e.notes}:
+        return _as_it_stands(schema, c, e)
     for more in reversed(range(AGAIN)):
         got, kept, turned, unreached = _arrange(schema, c, k, hints, loose, looks, lone, apart)
         now = Ckt(schema)
@@ -67,6 +71,49 @@ def arrange(schema, c, k, hints):
     return got
 
 
+def _edit(before, c, k, hints):
+    """The hints on a copy of the plain drawing's form."""
+    f = copy.deepcopy(before, {id(c): c, **{id(v): v for v in c.devs}})
+    stages = {s: [v.name.lower() for v in k.view.devs_of(s)] for s in k.view.k.stages}
+    return H.edit(f, copy.deepcopy(hints), c, stages, [m for m in k.view.k.matches if all(n in stages for n in m)], short.expand)
+
+
+def _as_it_stands(schema, c, e):
+    """The hints say nothing about places: every point stays. Notes go where there is room, the caller's texts under the page. -> Read"""
+    got, sizes = Read(), {n: b[-2:] for n, b in schema.pop("asides", {}).items()}
+    hide(schema, c, e.hidden)
+    got.before = got.after = f = form.read(schema, c)
+    got.refused, got.hints, got.unboxed = list(e.notes), e.hints, {h[:-4] for h in e.hidden if h.endswith(".box")}
+    got.bent, got.tight, got.named, got.routed, got.own = [], [], [], set(), write(f)
+    texts, bodies = gates.texts(schema, c)
+    boxes = [b for _, b in bodies] + [b for *_, b in texts] + [(*map(min, zip(p, q)), *map(max, zip(p, q))) for w in schema["wires"] for p, q in w["segments"]]
+    of = lambda t: [b for who, b in bodies if who.lower() == t] + [b for who, what, b in texts if who.lower() == t or t[0] == "@" and what in ("the name " + t[1:], "the sign " + t[1:])]
+    f, said = copy.copy(f), []
+    f.at = dict(f.at)                                  # the notes' places are no part of the drawing read back
+    for things, words, kind, line in e.words:
+        mine = [b for t in things for b in of(t)]
+        if things and not mine:
+            got.refused.append((line, "%s is not in the drawing" % things[0]))
+            continue
+        if things:
+            size = spread(words, kind)
+            own = [b for who, b in bodies if who.lower() in things]
+            rest = {who: b for who, b in bodies if who.lower() not in things}
+            x, y, near = beside(mine, boxes, kind, size, lambda box: own and truth.astray(kind, box, own, rest))
+            boxes.append((x, y, x + size[0], y + size[1]))
+            f.at["note %d" % len(said)] = [x, y]
+            got.refused += [] if near else [(line, "only there: nothing moves for a note alone, and it has no clear place nearer; a hint about places opens one")]
+        said.append((things, words, kind, line))
+    if said:
+        notes(schema, c, f, said)
+        got.refused += truth.notes(f, schema, said)
+    left, y = min(b[0] for b in boxes), max(b[3] for b in boxes) + 4 * GRID
+    for n, (w, h) in sizes.items():
+        schema.setdefault("asides", {})[n] = [left, y, w, h]
+        y += h + 2 * GRID
+    return got
+
+
 def _met(schema, c):
     """({net}: a wire of it is joined to another net, or enters a symbol; {net}: it is drawn in pieces that nothing joins)"""
     said = [text for gate, text in gates.check(schema, c) if gate in ("lvs", "pierce")]
@@ -79,9 +126,8 @@ def _arrange(schema, c, k, hints, loose, looks, lone, apart):
     turn, the pins it named)"""
     got = Read()
     got.before = form.read(schema, c)
-    f = copy.deepcopy(got.before, {id(c): c, **{id(v): v for v in c.devs}})
-    stages = {s: [v.name.lower() for v in k.view.devs_of(s)] for s in k.view.k.stages}
-    e = H.edit(f, hints, c, stages, [m for m in k.view.k.matches if all(n in stages for n in m)], short.expand)
+    e = _edit(got.before, c, k, hints)
+    f = e.form
     kept = {f.net(r) for r in f.runs} - set(e.named)
     turned = {f.nets[p] for p in f.nets if f.pins[p][3:] != got.before.pins.get(p, f.pins[p])[3:]}
     for p in lone - set(f.said):

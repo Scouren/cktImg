@@ -215,6 +215,10 @@ yourself beats what a shorthand says.
 There is one thing a symbol forces and no hint changes: a symbol the calling program gives with a
 pin for a bus (`t[0..15]`) gets that bus as one wire or one name at the pin.
 
+`note` and `hide` say nothing about places: with only those, every point stays where it is without
+hints. A note then goes to the nearest clear place; where there is none beside its things, its line is
+`partly`, and any hint about places opens one. The texts a calling tool gives stand under the page.
+
 What a hint does not do: it does not move a device you do not name past another, unless the two
 are wired in one straight line with something you do name, there is no room otherwise, or the page
 would get much longer for nothing. `--since` lists what did move, and which nets run elsewhere.

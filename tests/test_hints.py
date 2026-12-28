@@ -10,7 +10,7 @@ import random
 import re
 import unittest
 from unittest import mock
-from cktimg import describe, draw, form, paths, place, short, suggest
+from cktimg import describe, draw, form, paths, place, room, short, suggest
 from cktimg.circuit import Ckt
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -522,10 +522,33 @@ class Trial(Case):
         self.assertTrue(got["legal"])
         self.assertRegex(got["read_back"], r"(partly|refused) +wire x.top level : m5.d x.up\n +(x.top joins nothing|.*x.up has no wire)")
 
-    def test_a_hint_that_names_nothing_changes_nothing(self):
+    def test_hints_that_say_nothing_about_places_move_nothing(self):
+        """Notes, what is hidden, and a line that is refused: every point stays, and the notes go where there is room."""
+        points = lambda r: ([(d["name"], d["x"], d["y"], d["terminals"]) for d in r.schema["devices"]], r.schema["wires"], r.schema["junctions"],
+                            [(m["net"], m["at"], m.get("side")) for m in r.schema["markers"] + r.schema["labels"]])
         for name in DECKS:
             deck = self.deck(name)[0]
-            self.assertEqual(form.differ(drawn(deck)[1], drawn(deck, "note : a title")[1]), [], name)
+            plain = draw(deck)
+            names = [d["name"] for d in plain.schema["devices"]]
+            text = "note : a title\nnote over %s : a heading\nnote %s : a remark\nhide %s.text\nrow %s nothing" % (" ".join(names[:3]), names[-1], names[0], names[0])
+            r = draw(deck, text)
+            self.assertEqual(points(r), points(plain), name)
+            self.assertEqual([f for f in r.findings if f not in plain.findings], [], name)
+            self.assertEqual([line.split()[0] for line, why in r.hints.refused if not why.startswith("only")], ["row"], name)
+
+    def test_texts_of_the_caller_go_under_a_drawing_that_stands(self):
+        deck = self.deck("ota5.sp")[0]
+        plain, r = draw(deck), draw(deck, "note : a title", asides={"cards": (200, 60), "models": (300, 40)})
+        low = max(p[1] for d in plain.schema["devices"] for p in d["terminals"].values())
+        cards, models = r.schema["asides"]["cards"], r.schema["asides"]["models"]
+        self.assertTrue(low < cards[1] and cards[1] + cards[3] < models[1])
+        self.assertEqual([(d["x"], d["y"]) for d in r.schema["devices"]], [(d["x"], d["y"]) for d in plain.schema["devices"]])
+
+    def test_a_heading_with_no_room_says_so(self):
+        """A note alone moves nothing: far from what it is over, its line is not wholly shown."""
+        x, y, near = room.beside([(0, 0, 40, 40)], [(0, 0, 40, 40), (-500, -400, 900, 0)], "heading", (120, 19))
+        self.assertFalse(near)
+        self.assertTrue(y + 19 <= -400)
 
     def test_a_sign_a_wire_line_ends_in_is_asked_for(self):
         """A calling tool that writes a rail's name where the figure has a sign draws this one as the sign."""

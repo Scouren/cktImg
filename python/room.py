@@ -4,12 +4,14 @@
     fixes(a, b)      -> [(axis, side, side, gap)]     the ways to part two boxes that stand too near
     hurts(a, b)      -> True when two that found no room really touch
     in_the_way(form) -> {pair}                        what touches in a drawing as it stands
+    beside(mine, boxes, kind, size) -> (x, y, near)   a clear place for a note in a drawing as it stands
 """
 import copy
 from . import symbols
 from .form import off, owner
 from .ink import GRID, room, side, stub
 
+NEAR, REACH = 6, 80                                    # px of air around a note in a drawing that stands; how far off it is still beside its things
 CLEAR = {"bb": 40, "bw": 20, "ww": 20, "bt": 10, "tw": 10, "tt": 10}     # px between bodies, wires and texts
 
 
@@ -116,3 +118,17 @@ def in_the_way(form):
     bare.blocks = {}                                   # the caller's texts have no place yet
     rects = rectangles(bare)
     return {pair(a, b) for i, a in enumerate(rects) for b in rects[i + 1:] if fixes(a, b) and hurts(a, b)}
+
+
+def beside(mine, boxes, kind, size, wrong=lambda box: False):
+    """-> (x, y, True when that is right there): the nearest clear place for a note of this size over the boxes `mine`, at their
+    left end if it can be, or under them for a remark. `boxes`: all there is on the page; `wrong`: is a place there no good?"""
+    w, h = size
+    left, top, right, low = (f(b[n] for b in mine) for n, f in enumerate((min, min, max, max)))
+    clear = lambda x, y: not any(b[0] - NEAR < x + w and b[2] + NEAR > x and b[1] - NEAR < y + h and b[3] + NEAR > y for b in boxes)
+    aside = sorted(range(int(left) - w + GRID, int(right), GRID), key=lambda x: abs(x - left))
+    edge = max(b[3] for b in boxes) - low if kind == "remark" else top - min(b[1] for b in boxes)
+    places = [(off > REACH, off + abs(x - left), off, x, low + NEAR + off if kind == "remark" else top - NEAR - h - off) for off in range(0, int(edge) + h + 2 * GRID, GRID) for x in aside]
+    free = [p for p in sorted(places) if clear(*p[3:])]
+    _, _, off, x, y = next((p for p in free if not p[0] and not wrong((p[3], p[4], p[3] + w, p[4] + h))), free[0])
+    return int(x), int(y), off <= REACH

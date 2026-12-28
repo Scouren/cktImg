@@ -58,23 +58,26 @@ def segments(f, run):
     return out
 
 
-def stamp(f, schema, c, asked=(), hidden=()):
-    """Write a placed form into the drawing schema: devices, wires, markers, labels, junctions. What a hint `asked` for
-    is marked `hint`: a tool that writes a rail's name where the figure has a sign can tell."""
-    for d, v in zip(schema["devices"], c.devs):        # what a `hide` line hides: a body pin, all it writes but its name
+def hide(schema, c, hidden):
+    """What a `hide` line hides: a body pin, all a device writes but its name."""
+    for d, v in zip(schema["devices"], c.devs):
         d["hidden"] = [what for key, what in (("b", "B"), ("text", "text")) if "%s.%s" % (v.name.lower(), key) in hidden]
         if not d["hidden"]:
             del d["hidden"]
         elif "text" in d["hidden"]:
             v.caption = []
             d.pop("caption", None)
+            d["name_at"] = symbols.plain_name(v, d["orient"])[4]
+
+
+def stamp(f, schema, c, asked=(), hidden=()):
+    """Write a placed form into the drawing schema: devices, wires, markers, labels, junctions. What a hint `asked` for
+    is marked `hint`: a tool that writes a rail's name where the figure has a sign can tell."""
     placement = {v.name: (*f.at[v.name.lower()], symbols.stand(v, f.turn[v.name.lower()])) for v in c.devs}
     symbols.stamp(schema, c, placement)
+    hide(schema, c, hidden)
     schema.update(wires=[], markers=[], labels=[], junctions=[])
     schema.update({"asides": {n: [*f.at[n], *wh] for n, wh in f.blocks.items()}} if f.blocks else {})
-    for d, v in zip(schema["devices"], c.devs):
-        if "text" in d.get("hidden", ()):
-            d["name_at"] = symbols.plain_name(v, d["orient"])[4]
     for p, kind in sorted(f.said.items()):
         x, y = f.spot(p)
         ex, ey = f.pins[p][3:]

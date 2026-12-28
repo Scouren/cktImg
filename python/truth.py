@@ -88,22 +88,27 @@ def _cross(f, e, h, words, _):
         yield "their gate wires are no X"
 
 
+def astray(kind, box, mine, rest):
+    """Which of `rest` {thing: box} stands between a heading and the boxes `mine` it is over, or nearer to a remark than they; or None."""
+    if kind == "heading":
+        top = min(b[1] for b in mine)
+        return next((t for t, b in rest.items() if b[0] < box[2] and b[2] > box[0] and box[3] <= b[1] and b[3] <= top), None)
+    far = lambda b: max(b[0] - box[2], box[0] - b[2], 0) + max(b[1] - box[3], box[1] - b[3], 0)
+    near = min(rest, key=lambda t: far(rest[t]), default=None)
+    return near if near and far(rest[near]) < min(map(far, mine)) else None
+
+
 def notes(f, schema, said):
     """See the module header; `f` is the placed form, `said` the `Edit.words`."""
     body = {d: [f.at[d][n % 2] + v for n, v in enumerate(symbols.body(v, symbols.stand(v, f.turn[d])))] for d, v in f.devs.items()}
     body.update({m: [*f.at[m], *f.at[m]] for m in f.marks})
     out = []
     for (things, words, kind, line), note in zip(said, schema["notes"]):
-        if kind == "title":
+        things = [t for t in things if t in body]      # a port may stand at a pin
+        if not things:
             continue
         (x, y), size = note["at"], symbols.LETTERS[kind]
-        box, rest = (x, y, x + 0.6 * size * max(map(len, words.split("\\n"))), y + 1.4 * size * (1 + words.count("\\n"))), [t for t in body if t not in things]
-        if kind == "heading":
-            top = min(body[t][1] for t in things)
-            stray = [t for t in rest if t in f.devs and body[t][0] < box[2] and body[t][2] > x and box[3] <= body[t][1] and body[t][3] <= top]
-            out += [(line, "only there: %s stands between it and what it is over" % stray[0])] if stray else []
-        else:
-            far = lambda t: max(body[t][0] - box[2], box[0] - body[t][2], 0) + max(body[t][1] - box[3], box[1] - body[t][3], 0)
-            near = min((t for t in rest if t in f.devs), key=far, default=None)
-            out += [(line, "only there: it stands nearer to %s" % near)] if near and far(near) < min(map(far, things)) else []
+        box = (x, y, x + 0.6 * size * max(map(len, words.split("\\n"))), y + 1.4 * size * (1 + words.count("\\n")))
+        t = astray(kind, box, [body[t] for t in things], {t: b for t, b in body.items() if t not in things and t in f.devs})
+        out += [(line, "only there: %s" % ("%s stands between it and what it is over" if kind == "heading" else "it stands nearer to %s") % t)] if t else []
     return out
