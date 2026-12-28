@@ -386,6 +386,14 @@ class Whole(Case):
             self.assertEqual((again.findings, again.hints.refused), ([], []), name)
             self.assertEqual(form.differ(form.read(r.schema, Ckt(r.schema)), form.read(again.schema, Ckt(again.schema))), [], name)
 
+    def test_the_round_trip_knows_a_fault_again_whichever_way_it_is_said(self):
+        """Two names on each other are one fault; another pair, or a name on a symbol, is another."""
+        from roundtrip import met
+        was = met("the name a lies over the name b")
+        self.assertEqual([met(t) == was for t in ("the name b lies over the name a", "a wire of net a runs through the name b", "a wire of net a runs through the name c",
+                                                  "the name a lies over the symbol of b", "a wire of net a runs through what b writes", "the name a lies over the sign b")],
+                         [True, True, False, False, False, False])
+
     def test_a_drawing_another_tool_turned_is_described_as_it_stands(self):
         """A calling tool gives its devices by place, rotation and mirror, not by the tool's own word for the turn."""
         pins = [{"name": n, "x": x, "y": y} for n, x, y in (("1", 0, -20), ("2", 0, 20))]

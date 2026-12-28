@@ -17,12 +17,20 @@ from cktimg import draw, form, gates, hints, ink, lines, settle
 from cktimg.circuit import Ckt
 
 
+def met(text):
+    """What is on what in a sentence of `gates.written`, whichever way round it says it. Two names on each other are the same trouble as
+    the wire of one through the other: a name stands at its wire's end."""
+    two = re.split(" lies over | runs through ", text)
+    names = [re.sub("^(the name|a wire of net) ", "", t) for t in two]
+    return frozenset(names if all(a != b for a, b in zip(names, two)) else two)
+
+
 def trip(schema):
     """-> (the lines, what differs and what is illegal after the round trip) of a finished drawing. Draws over `schema`. A text in
     the way that the drawing itself has is part of it."""
     c = Ckt(schema)
     schema.pop("notes", None)                          # they are no part of the form
-    had = {t for _, t in gates.written(schema, c)}
+    had = {met(t) for _, t in gates.written(schema, c)}
     f = form.read(schema, c)
     said = lines.write(f)
     e = hints.edit(form.blind(f), [hints.Hint(l) for l in said], c)
@@ -31,7 +39,7 @@ def trip(schema):
     bad += form.differ(f, s.form)
     ink.stamp(s.form, schema, c)
     again = Ckt(schema)
-    return said, bad + ["illegal: %s" % t for _, t in gates.check(schema, again)] + ["text: %s" % t for _, t in gates.written(schema, again) if t not in had]
+    return said, bad + ["illegal: %s" % t for _, t in gates.check(schema, again)] + ["text: %s" % t for _, t in gates.written(schema, again) if met(t) not in had]
 
 
 def local(deck, text, **given):
