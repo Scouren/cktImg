@@ -185,7 +185,7 @@ with one line too many, `flow vout -> in`):
 
 ## 5. For a program: `devices`, `symbols`, `place`
 
-A program that knows more than the deck (SpiceRack, with a PDK's device table; Schemify, with
+A program that knows more than the deck (SPRack, with a PDK's device table; Schemify, with
 its symbols) hands that knowledge in as data. It is never a statement and never carries a
 coordinate. `draw(deck, statements, *, devices=None, symbols=None)` and `place(...)` (the same
 arguments) take them; with neither, the drawing is what sections 1 to 4 describe.

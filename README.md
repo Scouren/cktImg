@@ -98,9 +98,9 @@ A drawing is **legal** when three gates pass, each checked from the finished pic
 the nets read back from its geometry are the deck's nets, no two symbols overlap, and no wire
 enters a symbol.
 
-## With SpiceRack
+## With SPRack
 
-[SpiceRack](https://github.com/Scouren/SPRack) writes a `cktimg` dialect: a deck with its
+[SPRack](https://github.com/Scouren/SPRack), which writes a netlist for any SPICE simulator, also writes a `cktimg` dialect: a deck with its
 hints as `*@` lines, which `draw` reads as statements.
 
 ```python
@@ -111,7 +111,7 @@ r = cktimg.draw(str(c.netlist("cktimg")), "")
 r.findings                               # []
 ```
 
-SpiceRack's `Circuit.draw()` and `Circuit.place()` call it in-process, passing the PDK's devices
+SPRack's `Circuit.draw()` and `Circuit.place()` call it in-process, passing the PDK's devices
 (`devices=`: a sky130 `X` instance is a transistor, not a box) and a caller's `symbols=`, and
 `place` returns the placement and report as plain data; see `docs/CONTROLS.md`, section 5.
 
