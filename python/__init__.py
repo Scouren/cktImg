@@ -8,5 +8,6 @@
 from .draw import draw, place, Result
 from .render import render_svg
 from .report import read_back
+from .suggest import describe
 
-__all__ = ["draw", "place", "Result", "render_svg", "read_back"]
+__all__ = ["draw", "place", "describe", "Result", "render_svg", "read_back"]

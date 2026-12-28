@@ -1,6 +1,6 @@
 # AGENTS.md
 
-cktImg: a SPICE deck and four kinds of statement in, a judged schematic out. Python 3,
+cktImg: a SPICE deck, statements of what the circuit is and hints of how to draw it in, a judged schematic out. Python 3,
 standard library only. [`README.md`](../README.md) is the overview, `ARCHITECTURE.md` the pipeline and who
 owns which table, `TESTING.md` the oracle for each bug class, `CONTROLS.md` the manual an
 agent draws from.
@@ -13,14 +13,19 @@ agent draws from.
   `judge.holds`, and counted on the people's drawings before it is trusted. Something
   people usually do is a default in `defaults.py` or `route.py`, with its count beside it,
   and is never judged.
-- No statement, and nothing in the read-back, ever carries a coordinate.
+- No statement or hint, and nothing in the read-back, ever carries a coordinate.
+- A hint changes what it names. A drawing without hints is byte for byte what it was before there
+  were any (`tests/drawn.json`). No pattern is found and drawn on its own: a detector may only
+  advise (`suggest.py`).
+- A shorthand is defined by the core hints it stands for (`short.py`); the solver knows only those.
 
 ## Commands
 
-    python3 -W error -m unittest discover -s tests -t .     # the commit tier, about 3 s
+    python3 -W error -m unittest discover -s tests -t .     # the commit tier, about a minute
     python3 tools/gallery.py                                 # after a change you mean: redraw docs/gallery, commit it
     python3 tools/check.py                                   # 500 code lines a file, a docstring on every public item
     python3 -I tools/corpus.py <corpus> --statements tools/statements   # 48 blind circuits, 25 s
+    python3 tools/roundtrip.py tests/decks/*.sp              # after a change to the hints; with <corpus> for all of it
     python3 -I tools/corpus.py <corpus> --split test         # held-out, no statement (see TESTING.md for the rest)
 
 The corpus (`external/examples` of the cktImg checkout) is third-party data and is not in

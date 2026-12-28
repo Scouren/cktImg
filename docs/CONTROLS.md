@@ -1,18 +1,237 @@
-# Drawing a netlist by intent: the four statements
+# Drawing a netlist: what you say, and what comes back
 
-You say what the circuit **is**. The tool turns that into a drawing. You never give a
-coordinate, a row, a column, a rotation or a wire path, and no statement takes one.
+You give a deck and, if you like, lines of text. You never give a coordinate, and none comes
+back. There are two kinds of line, and you can mix them:
 
-With no statement you get a plain, legal drawing (the baseline, below). Each statement adds
-what the netlist cannot say. Write the fewest that describe the circuit: the 48 circuits of
-the blind trial took 1 to 13 lines, 6 on average.
+- **Hints** say how it is drawn: what stands in a row, which way a gate looks, which pins one
+  straight wire joins. Any drawing made of level and upright wires can be said with them. They
+  are this page.
+- **Statements** say what the circuit is (`net`, `stage`, `match`, `flow`, `mirror`), and the
+  tool turns that into a drawing by rules of its own. They are sections 1 to 4.
 
-Names are the deck's own (devices `M1`, `R2`, `X1`; nets `vout`, `net3`), case-insensitive.
-One statement per line; `#` starts a comment. Put the lines in a file of their own, or in the
-deck behind `*@` so a simulator skips them. The order of names inside a `match` or a `stage`
-means nothing: only `flow` states an order.
+With no line at all you get the plain drawing. **A hint replaces what it names. Everything else
+stays as it was, or gives way.** Nothing is grouped, lined up or mirrored because the tool
+thinks it should be: only a line of yours does that.
 
-    python3 -m cktimg deck.sp [statements.ctl] -o drawing.svg
+## The page to work from
+
+Work in a loop. You need no picture:
+
+    python3 -m cktimg deck.sp my.ctl -o out.svg --json out.json     draw, and read what came of it
+    python3 -m cktimg --draft deck.sp > my.ctl                      a first file: the plain drawing, line by line
+    python3 -m cktimg --suggest deck.sp                             shorthands that fit this netlist, to take or leave
+    python3 -m cktimg --describe out.json                           any finished drawing as hints, in shorthand where it holds
+    python3 -m cktimg --since out.json deck.sp my.ctl               the same as the first, and what changed
+
+Lines go in a file of their own, or in the deck behind `*@`. `#` starts a comment.
+
+### Names
+
+| you write | it is |
+|---|---|
+| `m1` | a device. A transistor stands where its channel runs, so in one column with a resistor their wire is straight |
+| `m1.g` | a pin: `d g s` of a transistor, `1 2` of a part with two ends, a block's own pin names. `b`, the body, is there only where the symbol draws one |
+| `out` | a net; and the first line of wire of that net |
+| `out.2`, `out.tap` | another line of wire of the net `out`. You choose the word after the dot |
+| `@out` | the port of the net `out`; `@out.2` is a further mark of that net |
+| `m1.x` | after `cross m1 m2`: the far end of the slanted wire from m1's gate |
+| `m[0..3]`, `r[3..0].1` | m0 m1 m2 m3; r3.1 r2.1 r1.1 r0.1 |
+| `r1.wire` | the first line of wire of a net that has the name of a device |
+
+Capital letters do not matter. A stage's name stands for its devices.
+
+### The core hints
+
+| hint | what it says |
+|---|---|
+| `row a b c` | level with each other, in this order from the left |
+| `column a b c` | in one upright line, in this order from the top |
+| `left a b c`, `above a b c` | the order only |
+| `face m1 m2 : g left` | which way pins look: `left right up down`. Two pins with a comma: `face m1 : d up, g left` |
+| `face @out : right` | which side a name stands on, for a port on no wire or `m1.g` that carries a name |
+| `wire out level : m1.d r1.2 @out` | one straight line of wire, `level` or `upright`, and all it joins: pins, ports, other lines of the net |
+| `name`, `sign`, `port` | what a pin carries instead of a wire: its net's name, a rail's symbol, the port. `name bias : m5.g m6.g`; without a net, `sign : m1.s m2.s` is each pin's own |
+| `name out : out.2` | the net's name written on a line of wire, where no other wire runs through it |
+| `cross m3 m4` | the two gate wires of a cross-coupled pair as an X |
+| `tight a b c`, `loose a b c` | as near as they go; more room than they need |
+| `parallel m[0..5]` | equal devices in parallel as one symbol, which is then called `m[0..5]` |
+| `bus d[0..3]`, `bus data : d0 d1 d2 d3` | nets drawn as one thick wire; `data` is then its name in your lines |
+| `hide m1.b r1.text bias.box` | a body pin, where one is drawn; all a part writes but its name; the box around a stage |
+| `note : words`, `note over a b : words`, `note a : words` | a title over the page; a heading right above these things and the lines they reach up to, at their left end; small words right under one device. Everything else makes room. `\n` breaks a line |
+
+A wire with a corner is two lines that name each other:
+
+    wire out upright : m4.d m2.d
+    wire out.2 level : out @out
+
+The members of a line may come in any order, except a port: it stands at the end you write it
+at. A pin that does not look along the line reaches it by a short wire at a right angle. Pins of
+the net you leave out are joined by the router, or by name where there is no way.
+
+A row of gates that look along one line cannot all end it. Give the wire a line of its own beside
+the row, one upright tap for each gate, and an order for the taps:
+
+    wire pb level : pb.a[1..3]
+    wire pb.a1 upright : mp1.g pb
+    wire pb.a2 upright : mp2.g pb
+    wire pb.a3 upright : mp3.g pb
+    left pb.a1 mp1 pb.a2 mp2 pb.a3 mp3
+
+A pin on the line itself, with no short wire between: `column r1.b vss` next to
+`wire vss upright : r[1..4].b`.
+
+Three or more like things in a `row` or `column` stand at one pitch, the smallest that fits. All
+other distances follow from what has to fit between.
+
+### What comes back
+
+| it begins with | it means |
+|---|---|
+| `shown` | the line is in the drawing: every line is judged on the finished drawing, notes too |
+| `refused`, `partly` | it is not, or not all of it; below it, why: the line of yours it goes against, the names there are, or what is missing |
+| `bent` | a pin reaches its line by a detour |
+| `named` | the net is in pieces, so its name was written on this one |
+| `crowded` | two things, devices or lines of wire, found no room; say an order for them |
+| `note` | among others `as without hints:` a text in the way that the plain drawing has too |
+| `no more` | a statement that a hint overrules |
+| `left to right`, `top to bottom` | the page: what stands in one line is between two bars, in the order it stands there, lines of wire last |
+| `page` | its proportions. Much higher than wide: something holds things apart that could stand side by side |
+| `crossings` | which lines cross |
+| `no hint asked for this` | all the rest of the drawing, as the lines that would say it. Copy one, change it, give it back |
+| `ILLEGAL` | the drawing is not the circuit, or two things lie on each other. The exit status is 1 |
+
+### From nothing to the drawing you have in mind
+
+1. Which way do the devices look? `face`.
+2. What stands in line, what beside what? `row`, `column`, `left`, `above`. Give ports a column
+   of their own: `column @in @clk @vss`.
+3. Which nets are wires, and how do they run? One `wire` line for each straight piece. Which are
+   only names at their pins? `name`, `sign`, `port`.
+4. Then `name` on a wire, `note`, `hide`.
+
+After each step read the two page lines and `no hint asked for this`: what is still not as you
+want it stands there in words you can give back. When you take a line out, look for others that
+name what it made: `wire x.2 ...` gone, a line that joins `x.2` is `refused` or `partly`.
+
+### An example
+
+A five-transistor amplifier (`tests/decks/amplifier.sp`: pair `m1 m2`, load `m3 m4`, tail `m5`,
+bias `m8 iref`) with these hints:
+
+    match m1/m2 m3/m4 m5
+    face m3 m8 : g right
+    face m5 : g left
+    left m8 m1
+    column iref m8
+    wire vinn level : m2.g @vinn
+    wire vout level : vout.2 @vout
+    wire vout.2 upright : m4.d m2.d
+    column @vout @vinn
+    note : Five-transistor amplifier
+    note over iref m8 : bias
+
+prints this:
+
+    7 devices, 11 lines
+    shown     face m3 m8 : g right
+    shown     face m5 : g left
+    shown     left m8 m1
+    shown     column iref m8
+    shown     wire vinn level : m2.g @vinn
+    shown     wire vout level : vout.2 @vout
+    shown     wire vout.2 upright : m4.d m2.d
+    shown     column @vout @vinn
+    shown     note : Five-transistor amplifier
+    shown     note over iref m8 : bias
+    shown     match m1/m2 m3/m4 m5
+    left to right:  @vinp | iref m8 vb.2 | vb.4 | m3 m1 n1.2 | n1.4 | m5 | m4 m2 vout.2 | @vout @vinn | @vdd
+    top to bottom:  @vdd vdd | iref m3 m4 n1 | n1.3 | @vout vout | @vinp m1 m2 @vinn vinn vinp | tail | vb.3 | m8 m5 vb
+    page:  1.2 times as wide as high
+    crossings: vinp x vb.2
+    no hint asked for this; give a line back changed to change it:
+      face m1 : d up, g left
+      face iref : 1 up
+      sign : m5.s m8.s
+      wire n1 level : m3.g n1.4 m4.g
+      wire tail level : m1.s m5.d m2.s
+      wire vb level : m8.g vb.4 m5.g
+      wire vb.2 upright : iref.2 vb.3 m8.d
+      wire vb.3 level : vb.2 vb.4
+      wire vb.4 upright : vb.3 vb
+      wire vdd level : iref.1 m3.s m4.s @vdd
+      sign vdd : @vdd
+      row iref m3
+      left @vinp iref
+      left vb.4 m1
+      left n1.4 m5
+      left @vinn @vdd
+      above n1.3 @vout
+      above tail vb.3
+
+![the drawing](gallery/amplifier.svg)
+
+Two lines of it show what is left to decide: `vinp` crosses the bias branch (`left iref @vinp`
+moves its port), and the wiring of `n1` and `vb` is still the tool's own.
+
+## Shorthands
+
+Each stands for core hints and for nothing else; `--expand` prints them. A line you write
+yourself beats what a shorthand says.
+
+| shorthand | what it says |
+|---|---|
+| `string r[14..0]` | parts in series: one tight column, the first on top, each joint a wire with its name. A joint that goes elsewhere gets a level line `n.tap` |
+| `tree x : t[15..0]` | switches that join these nets, two by two, on the way to `x`, a column for each step |
+| `grid a b / c d` | rows and columns, a slash between rows |
+| `match a/b c/d e` | b is the image of a about an upright axis, d of c; e stands on the axis. They stand at equal distances, and whatever your lines say of one side holds, turned over, for the other |
+| `mirror a/b c/d e` | the same about a level axis, the first of each above |
+| `match s1 s2 s3` (stages) | what your lines say inside s1 holds inside s2 and s3. A line of wire `x.a` of a net they share is `x.s2` in s2 when s1 has one such line, else `x.a_s2` |
+
+`match m1 m2` without a slash is the statement of section 3.
+
+## Every choice, the line for it, and what you get without one
+
+| choice | line | without one |
+|---|---|---|
+| how a device is turned | `face` | as the plain drawing turns it (section "The baseline") |
+| what stands in one line | `row`, `column` | what the plain drawing lines up, unless a hint needs it elsewhere |
+| what stands before what | `left`, `above` | the plain drawing's order, unless a hint needs another |
+| distances | `tight`, `loose` | what has to fit between, then the room is shared out |
+| two sides alike | `match a/b`, `mirror a/b` | nothing is made alike |
+| repeated parts alike | `match s1 s2`, `string`, `tree`, `grid` | nothing |
+| a net as wire, and its lines | `wire` | the plain drawing's lines; where they no longer fit, the router's |
+| a net as names | `name` | pins the router cannot reach |
+| a rail as symbols, or as a line | `sign`, or `wire vdd level : ...` | a symbol for ground, a line for a supply of up to four pins |
+| where a port stands | its place in a `wire` line; `port : m1.g`; `column @a @b` | as in the plain drawing |
+| which side a name is on | `face @a : left`; `face m1.g : left` right at the pin | at the end of a short wire the way the pin looks. A calling tool that would turn a name on end gets it level, beside the wire's end; a port turns with its wire |
+| the name on a wire | `name net : net.2` | none, unless the net is in pieces |
+| an X at a cross-coupled pair | `cross` | where the plain drawing has one, as long as it fits |
+| equal devices as one | `parallel` | each its own symbol |
+| nets as a bus | `bus` | single wires |
+| body pins, values, boxes | `hide` | as given |
+| words | `note` | none |
+| a text block of the calling program | its name in `row`, `column`, `left`, `above` | under the drawing, at the left |
+
+There is one thing a symbol forces and no hint changes: a symbol the calling program gives with a
+pin for a bus (`t[0..15]`) gets that bus as one wire or one name at the pin.
+
+What a hint does not do: it does not move a device you do not name past another, unless the two
+are wired in one straight line with something you do name, there is no room otherwise, or the page
+would get much longer for nothing. `--since` lists what did move, and which nets run elsewhere.
+
+Known limits: a drawing with hints takes about 0.3 s for ten devices, seconds for fifty, and a
+minute at worst. In about 1 of 100 drawings a text ends up over another, or under a wire; the
+answer says so (`ILLEGAL text`), and an order for the two things helps.
+
+# Statements: drawing by intent
+
+The tool turns what the circuit **is** into a drawing. With no statement you get a plain, legal
+drawing (the baseline, below). Each statement adds what the netlist cannot say. Write the fewest
+that describe the circuit: the 48 circuits of the blind trial took 1 to 13 lines, 6 on average.
+
+Names are the deck's own (devices `M1`, `R2`, `X1`; nets `vout`, `net3`), case-insensitive. The
+order of names inside a `match` or a `stage` means nothing: only `flow` states an order. A hint
+beats a statement where they disagree.
 
 ## 1. `net <nets> : supply | ground | bias | clock | signal` (what a net is)
 

@@ -63,7 +63,7 @@ def _join(text):
     """Deck lines with `+` continuations joined and trailing `;` comments cut."""
     lines = []
     for raw in text.splitlines():
-        line = raw.split(";", 1)[0].rstrip()
+        line = (raw if raw.lstrip().startswith("*@") else raw.split(";", 1)[0]).rstrip()
         if line.lstrip().startswith("+") and lines:
             lines[-1] += " " + line.lstrip()[1:]
         else:
@@ -270,6 +270,7 @@ def read_netlist(text, name="circuit", devices=None):
             notes.append("skipped `%s`: a second device named %s" % (" ".join(t), d["name"]))
             continue
         seen.add(d["card"])
+        d["text"] = " ".join(t[1:]).lower()
         found.append(d)
     schema = {"id": title, "title": title, "unit": 40.0, "devices": found, "markers": [], "wires": [],
               "junctions": [], "labels": [], "net_pieces": {}, "ports": [p.lower() for p in ports]}

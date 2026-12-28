@@ -4,6 +4,19 @@ What changed for someone drawing netlists with cktImg. Newest first.
 
 ## Unreleased
 
+- Hints: lines that say how a drawing looks (`row column left above face wire name sign port cross
+  tight loose parallel bus hide note`) and shorthands for repeated things (`string tree grid`, `match
+  a/b`, `mirror a/b`, `match` of stages, whose copies now follow the hints inside the first). A hint
+  replaces what it names in the plain drawing; the rest stays or gives way. Without a hint every
+  drawing is what it was. The manual starts with one page to work from.
+- The read-back of a drawing with hints is in hints: what became of each line and which line it goes
+  against, the order of the page, the crossings, and the rest of the drawing as lines to change.
+- Command line: `--expand`, `--suggest`, `--draft`, `--describe`, `--since`; `describe(schema)` from
+  Python, `ports=` and `asides=` on `draw` and `place`.
+- A drawing with hints also has to keep its texts off each other, off the symbols and off the wires
+  (gate `text`). Every hint is judged on the finished drawing, not on what the solver meant.
+- `match` of two stages no longer crashes when a part hangs from the second one.
+- `tools/roundtrip.py`, `tools/compare.py`.
 - `devices` classes `switch` (channel wired, clock and the rest named; labelled by its clock),
   `opamp` (fully differential, pins by role) and `block` (pin sides by role); an op-amp found
   by name may have two outputs; controlled sources take their control pair on the left.

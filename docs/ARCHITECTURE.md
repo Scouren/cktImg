@@ -1,7 +1,8 @@
 # Architecture
 
 One pipeline: a SPICE deck and four kinds of statement in, a judged drawing out. Everything
-is plain data between stages; no stage calls back into an earlier one.
+is plain data between stages; no stage calls back into an earlier one. Hints edit what comes
+out of it ("Hints", below).
 
 ## The spine
 
@@ -26,6 +27,26 @@ agent reads. `__main__.py` is the command line around `draw`. `cadence` turns a 
 with Virtuoso's symbols into a Virtuoso plan (and Virtuoso's geometry into a `symbols` table).
 A `mirror` line makes `place.place` hand over to `halves.halves`: the circuit without the lower
 stage is placed by `place.place`, then the lower stage is added as its image.
+
+### Hints
+
+A deck with hints goes through stages 1 to 7 as if it had none. Then `arrange.arrange` takes
+over, before the judge and the gates, and draws the schema anew:
+
+| | module | what it does |
+|---|---|---|
+| a | `form.read` | the finished drawing as a `Form`: how each device is turned, what each line of wire joins, what is named where, and the order of all of it on both axes. No distances |
+| b | `short.expand` | shorthands become core hints, written lines first |
+| c | `hints.edit` | each hint replaces what it names in the form; orders come out as `(axis, a, b, tie, line)` |
+| d | `settle.settle` | places for a form: longest paths over difference constraints, one table an axis. The hints' orders and lines are fixed; those of the plain drawing are added while they fit; `room.rectangles` that touch are pushed apart. Headings and remarks are placed with the rest. What cannot hold is refused with the chain of lines against it (`paths.Axis`) |
+| e | `ink.stamp`, `arrange._join` | the form is written into the schema; the router joins what no line reaches |
+| f | `form.read` again, `truth` | what the read-back is written from, and what each hint is judged on: never the solver's own idea |
+
+What d and e find out (a kept wire in the way, a pin that can only be named, a name that needs
+the other side) is known only once all is placed, so `arrange` goes again with that known, six
+times at most. `lines.write` is the inverse of c: a form as hints. `suggest` only advises, and finds the
+shorthands for `describe`.
+`buses` makes one pin and one net of several; to every later stage a bus is a net like any other.
 
 Placement is itself a small spine, in `place.place`: rows (`rows.assign_rows`), columns and
 bands (`columns.assign_columns`, with the mirrored groups in `axes.Axes`), gate sides, then
@@ -61,6 +82,10 @@ One module writes each table; everything else reads it.
 | schema `wires`, `markers`, `labels`, `junctions`, `crossings`, `bends` | `route` (the grid: `maze`) |
 | schema `net_pieces` | `gates.pieces` (called from `draw`) |
 | schema `boxes` | `boxes` |
+| `Form` | `form.read`; edited by `hints`, placed by `settle` |
+| schema `notes`, and all geometry of a drawing with hints | `ink`, `arrange` |
+| schema `buses` | `buses` |
+| `Result.hints` (`arrange.Read`) | `arrange` |
 | `Result.outcome` | `judge` |
 | `Result.findings` | `gates.check` |
 
@@ -75,7 +100,10 @@ place ──> rows, columns, symbols              columns ──> axes, symbols
 symbols ──> custom                            circuit ──> custom      resolve ──> circuit, custom
 route ──> maze, symbols                       boxes ──> gates, symbols
 halves ──> place, circuit, contract, symbols  cadence ──> custom, resolve
-judge ──> contract, controls, geom, circuit   gates ──> symbols
+judge ──> contract, controls, geom, circuit   gates ──> symbols, buses
+draw ──> hints, arrange, buses                arrange ──> form, hints, short, settle, ink, route, gates, lines, truth
+short, truth ──> hints ──> form               settle ──> form, room, paths      room, paths ──> ink ──> form, symbols
+lines ──> hints, settle                       suggest ──> draw, form, buses, lines, short, settle
 render ──> symbols                            report (reads a Result)
 ```
 
@@ -91,6 +119,7 @@ shares only `symbols` (where a pin is, what a symbol covers) with them; `judge` 
 | the kind of relation | a row `(rule id, kind, payload, sentence)` made in `contract.derive`, judged in `judge.holds` | a closed set of kinds; `holds` raises on a kind it does not know, so a new kind cannot go unjudged |
 | the statements | `controls.parse` | four verbs into four tables |
 | how a net is drawn | `route.route`, by role and by the wiring defaults | rails, named nets, wired pieces, in that order |
+| the hints | `hints.VERBS` and the method of `hints.Edit` each goes to; a shorthand is a function in `short.SHORT` | a closed set of verbs |
 | the output format | `render.render_svg(schema, c)` | a free function over the schema; `--json` writes the schema itself |
 
 No class hierarchy, no plug-in point, no callback: each of these has more than one case
@@ -119,6 +148,11 @@ built: keeping positions across a new or removed transistor. That needs `assign_
 place for a position decided elsewhere; a group about an axis holding a fixed device would use
 its x or be refused with the move said), about 150 to 250 lines.
 
+A new shorthand touches `short.py` alone: a function from the line to core lines, and its row in
+the manual. A new core hint is a new fact of a drawing: a field of `Form`, read by `form.read`,
+compared by `form.differ`, edited by `hints.Edit`, written by `lines.write`, drawn by `ink.stamp`,
+judged by `truth`.
+
 ## Three changes, and what each would touch
 
 | change | edits | existing function bodies changed |
@@ -139,6 +173,12 @@ its x or be refused with the move said), about 150 to 250 lines.
 - **A default is not a promise.** What `defaults` and the wiring defaults do is never judged;
   only the relations in `Contract.relations` are, and the read-back marks each one the
   drawing does not show.
+- **No hint, no difference.** Without a hint nothing of `form`, `hints`, `settle`, `ink` or `arrange`
+  runs, and the drawing is byte for byte the one of the stages above.
+- **A hint that names nothing changes nothing.** The plain drawing's orders and wires give way only
+  for what a hint asks or what would touch.
+- **The language is complete.** `lines.write(form)` alone, with nothing of the drawing under it,
+  gives that form back (`tools/roundtrip.py` counts how often).
 - **Same input, same bytes.** No clock, no randomness, no dependence on set order: two
   processes with different hash seeds write the same SVG.
 - **Everything on the 10 px grid.** `symbols.stamp` and `Maze.pin` assert it.

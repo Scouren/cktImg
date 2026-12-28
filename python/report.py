@@ -1,10 +1,17 @@
 """What comes back to the agent, in circuit terms: verdicts, the read-back, the outcome."""
 import collections
+from . import form
+from .hints import ranged, split
+from .ink import segments
+
+MANY = 30                                              # pairs in another order that are worth reading
 
 
 def read_back(result):
     """-> text: refused or adjusted lines, every relation the statements produced, then what
-    the drawing does not show and what is illegal in it."""
+    the drawing does not show and what is illegal in it. With hints, what `of_hints` says."""
+    if result.hints:
+        return of_hints(result)
     out = []
     lines = [l.strip() for l in result.statements.splitlines() if l.strip() and not l.strip().startswith("#")]
     out.append("%d devices, %d statement lines" % (len(result.schema["devices"]), len(lines)))
@@ -36,3 +43,69 @@ def read_back(result):
     for gate, text in result.findings:
         out.append("ILLEGAL %-8s %s" % (gate, text))
     return "\n".join(out) + "\n"
+
+
+def of_hints(result):
+    """-> text: what became of each hint; the order of the page; which wires cross; and what no hint asked for, as the
+    lines that would say it. All in the words of the hints: any line can be copied, changed and given back."""
+    got, lines = result.hints, [l for l in result.statements.splitlines() if l.strip()]
+    bad = collections.defaultdict(list)
+    for text, why in got.refused:
+        bad[text].append(why)
+    out = ["%d devices, %d lines" % (len(result.schema["devices"]), len(lines))]
+    out += ["note      %s" % n for n in result.notes]
+    out += ["shown     %s" % h.text for h in split(result.statements)[1] if h.verb in ("bus", "parallel") and not any(h.text in n for n in result.notes)]
+    mine = collections.defaultdict(int)                # a hint -> how many core lines it stands for
+    for h in got.hints:
+        mine[h.of or h.text] += 1
+    for text in [*mine, *(t for t in bad if t not in mine)]:
+        kind = "shown" if text not in bad else "partly" if len(bad[text]) < mine[text] or all("pitch" in w or w.startswith("only") for w in bad[text]) else "refused"
+        out += ["%-9s %s" % (kind, text)] + ["          %s" % w for w in dict.fromkeys(bad.get(text, ()))]
+    lost = [t for rule, shown, t in result.outcome if shown is False and rule[0] in "MSFN"]
+    out += ["no more   %s: a hint has it another way" % t for t in dict.fromkeys(lost)]
+    out += ["bent      %s reaches %s by a bend: it does not look along that line, or something stands in the way" % b for b in got.bent]
+    out += ["named     %s: its net is drawn in pieces, so its name is written on it" % r for r in got.named]
+    out += ["crowded   %s and %s: no order lets them apart; say one with left or above" % p for p in got.tight]
+    f = got.after
+    for axis, way in ((0, "left to right"), (1, "top to bottom")):
+        rows = [sorted(row, key=lambda t: (f.place(t, 1 - axis) is None, f.place(t, 1 - axis) or 0, t)) for row in form.order(f, axis)]
+        out.append("%s:  %s" % (way, " | ".join(" ".join(ranged(row)) for row in rows)))
+    ends = [p for d in result.schema["devices"] for p in d["terminals"].values()] + [m["at"] for m in result.schema["markers"] + result.schema["labels"]]
+    wide, high = (max(p[n] for p in ends) - min(p[n] for p in ends) + 2 * form.SPAN for n in (0, 1))
+    out.append("page:  %.1f times as %s" % (max(wide / high, high / wide), "wide as high" if wide >= high else "high as wide"))
+    out.append("crossings: %s" % (", ".join("%s x %s" % p for p in crossings(f)) or "none"))
+    if got.own:
+        out.append("no hint asked for this; give a line back changed to change it:")
+        out += ["  %s" % l for l in got.own]
+    out += ["ILLEGAL %-8s %s" % f for f in result.findings]
+    return "\n".join(out) + "\n"
+
+
+def changed(result, before):
+    """-> text: what of the drawing `before` (a placement, as --json writes it) is another way in this one."""
+    from .arrange import read
+    now, was = result.hints.after if result.hints else read(result.schema), read(before)
+    both = [d for d in now.devs if d in was.devs]
+    lines = lambda f, net: sorted((level, sorted(m for m in ms if m in f.pins)) for r, (level, ms) in f.runs.items() if f.net(r) == net)
+    marks = lambda f, net: sorted((p, k) for p, k in f.said.items() if f.nets.get(p) == net) + sorted(k for m, k in f.marks.items() if f.net(m[1:]) == net)
+    out = ["%s faces another way" % d for d in both if not form.same_ways(now, was, d)] + ["%s is new" % d for d in now.devs if d not in was.devs]
+    out += ["net %s is wired another way" % n for n in sorted(now.names) if lines(now, n) != lines(was, n) or marks(now, n) != marks(was, n)]
+    where = lambda f, r: {d: f.place(d, int(f.runs[r][0])) > f.at[r][int(f.runs[r][0])] for d in both}
+    kinds = lambda f: {(f.net(r), level, *sorted(m for m in ms if m in f.pins)): r for r, (level, ms) in f.runs.items()}
+    new, old = kinds(now), kinds(was)
+    for q in sorted(q for q in new if q in old and len(q) > 2 and not any("net %s is" % q[0] in w for w in out)):       # the same line, on another side of things
+        passed = [d for d, after in where(now, new[q]).items() if after != where(was, old[q])[d]]
+        out += ["net %s runs on another side of %s" % (q[0], " ".join(passed))] if passed else []
+    order = [d for d in form.differ(now, was) if d.split()[0] in form.WORDS and all(t in both for t in d.split()[1:])]
+    out += order[:MANY] + (["and %d more pairs in another order" % (len(order) - MANY)] if len(order) > MANY else [])
+    return "changed since the last drawing:%s\n" % ("".join("\n  %s" % w for w in out) or " nothing")
+
+
+def crossings(f):
+    """[(line, line)] of two nets that cross."""
+    out, segs = [], [(run, s) for run in f.runs for s in segments(f, run)]
+    for run, ((x0, y), (x1, y1)) in segs:
+        for other, ((x, v0), (x2, v1)) in segs if y == y1 else ():
+            if x == x2 and f.net(run) != f.net(other) and min(x0, x1) < x < max(x0, x1) and min(v0, v1) < y < max(v0, v1):
+                out.append((run, other))
+    return sorted(set(out))

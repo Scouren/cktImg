@@ -47,6 +47,8 @@ class Fixtures(unittest.TestCase):
         for path in DECKS:
             text = read(path)
             for how, deck in (("with", text), ("without", re.sub(r"(?m)^\*@.*\n", "", text))):
+                if "%s %s" % (os.path.basename(path), how) not in before:
+                    continue                           # a deck added since
                 with self.subTest(deck=os.path.basename(path), statements=how):
                     self.assertEqual(drawn(deck), before["%s %s" % (os.path.basename(path), how)])
 

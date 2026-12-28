@@ -71,7 +71,20 @@ print(read_back(r))
 `r.schema` is the drawing as plain data: devices with pin positions, wires, rail symbols,
 ports and names. It is what `--json` writes, and the place to start another output format.
 
-## The four statements
+## Hints: any drawing, in words
+
+When you know how the drawing should look, say it. `row m1 m2`, `face m3 : g right`,
+`wire out level : m4.d @out`: a hint replaces what it names, and all the rest stays as it was or
+gives way. Any drawing of level and upright wires can be said this way: the drawings of 5,231
+circuits, written as hints and drawn again from those lines alone, come back the same and legal
+in 99.8% of the cases (`tools/roundtrip.py`). The read-back says what became of each hint, judged on
+the finished drawing, which line it goes against, and all the rest of the drawing as lines to copy and change, so that a
+writer who sees no picture can work with it.
+[The first page of the manual](docs/CONTROLS.md#the-page-to-work-from) is all a writer needs.
+
+![an amplifier drawn from eleven hints](docs/gallery/amplifier.svg)
+
+## The statements
 
 | statement | says | does |
 |---|---|---|
@@ -174,6 +187,8 @@ other 4,900 or so were drawn once, at the end: their legality is untouched evide
 - **Two things the four statements cannot say**, both found in the study: that two flat
   chains are parallel lanes of one differential path, and that one particular transistor is
   a switch when its gate line also drives something else.
+- **Hints cost time.** About 0.3 s for ten devices, seconds for fifty, a minute at worst.
+- **A text can still end up in the way** in about one of 100 drawings with hints; the read-back says so.
 - **A subcircuit instance is one block**, not expanded, and **SVG and the schema JSON are
   the only outputs.**
 
@@ -202,13 +217,15 @@ some of them (`rsvg-convert <deck>.svg -o <deck>.png`), since the Schemify store
 | `tests/` | the commit tier and the fixture decks. [Testing](docs/TESTING.md) maps each bug class to the oracle that catches it |
 | `tools/corpus.py` | the corpus sweep: draws every deck, gates it, and compares it with the person's drawing; `--people` judges the people's drawings instead |
 | `tools/statements/` | the 48 statement files four agents wrote blind (deck only, no drawing) in the study |
+| `tools/roundtrip.py` | a drawing written as hints and drawn again: is it the same? `--local`: what else moves when one hint is taken out |
+| `tools/compare.py` | two xschem schematics of one cell compared: order, turns, joints, ports, crossings, spacing, texts |
 | `tools/gallery.py`, `tools/check.py` | regenerate `docs/gallery/` (the SVGs; redo the README's PNGs by hand); check file size and docstrings |
 | `icon.png`, `banner.png`, `assets/` | the logo and banner, and the SVGs they are rendered from |
 | `docs/` | the manual, architecture, testing notes, [agent rules](docs/AGENTS.md) and the gallery, published by `.github/workflows/docs.yaml` |
 
 ## Development
 
-    python3 -W error -m unittest discover -s tests -t .    # the commit tier, 43 tests, about 3 s
+    python3 -W error -m unittest discover -s tests -t .    # the commit tier, about a minute
     python3 tools/gallery.py                                # redraw docs/gallery after a change you mean
     python3 tools/check.py                                  # 500 code lines a file, a docstring on every public item
 
