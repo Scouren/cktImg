@@ -66,17 +66,19 @@ def turn_box(m, box):
 
 
 class Sym:
-    """pins {role: (x, y)}, box (x0, y0, x1, y1), b the body pin of a MOS (or None), all px in
-    the caller's frame; dirs {role: (ex, ey)}; clear, the box its writing in the caller's tool
-    takes (None: the box), and shapes, its drawing (None: a box). `at(base)` -> (pins, body,
+    """pins {role: (x, y)}, box (x0, y0, x1, y1), b the body pin of a MOS (or None), bare those of any
+    other device {name: (x, y)}, all px in the caller's frame; dirs {role: (ex, ey)}; clear, the box its writing in the caller's tool
+    takes (None: the box), says, the box of each text it writes, and shapes, its drawing (None: a box). `at(base)` -> (pins, body,
     b, turn) for an orientation whose built-in pins are `base` {role: (dx, dy, ex, ey)};
     `matrix(base)` the turn itself."""
-    __slots__ = ("pins", "box", "b", "dirs", "clear", "shapes", "outer", "_at", "_m")
+    __slots__ = ("pins", "box", "b", "bare", "dirs", "clear", "says", "shapes", "outer", "_at", "_m")
 
     def __init__(self, raw):
         self.pins = {p: tuple(v) for p, v in raw["pins"].items()}
         self.box, self.b = tuple(raw["box"]), (tuple(raw["b"]) if raw.get("b") else None)
+        self.bare = {p: tuple(v) for p, v in (raw.get("bare") or {}).items()}
         self.clear = tuple(raw["clear"]) if raw.get("clear") else None
+        self.says = [tuple(b) for b in raw.get("says") or ()]
         self.shapes = raw.get("shapes") or None
         c = self.clear or self.box
         self.outer = (min(c[0], self.box[0]), min(c[1], self.box[1]), max(c[2], self.box[2]), max(c[3], self.box[3]))

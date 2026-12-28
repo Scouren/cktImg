@@ -118,6 +118,8 @@ class Ckt:
                 self.ports[m["net"]].append((m["direction"], m["at"]))
         # the nets that are ports of the cell: stated by a netlist, else read off the drawing's markers
         self.port_nets = set(h["ports"]) if h.get("ports") is not None else set(self.ports)
+        self.buses = set(h.get("buses") or ())          # nets that are buses, and the nets they hold: joined to them by name
+        self.members = {n for nets in (h.get("buses") or {}).values() for n in nets}
         self.pieces = h.get("net_pieces", {})
         self.labels = collections.defaultdict(list)
         for l in h.get("labels", []):

@@ -8,9 +8,20 @@ frame: ("L", x0, y0, x1, y1), ("C", cx, cy, r, filled), ("P", [points], closed, 
 ("T", x, y, text, anchor); "t" a small pin name, "b" a small badge, "n" a small caption line.
 """
 from . import symbols
+from .custom import TURNS, apply
 
 BADGES = ("rvt", "lvt", "hvt", "slvt", "sram", "thick_ox", "finfet")     # the tags that get a badge
 STROKE = 'stroke="#111" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"'
+
+
+def _built_in(v, o):
+    """The tool's own symbol; under a `turn`, as it is drawn upright and then turned, its names left level."""
+    draw = _transistor if v.kind == "t" else _block if v.kind == "blk" else _two_pin
+    if "turn" not in o:
+        return draw(v, o)
+    m, own = dict(TURNS)[tuple(o["turn"])], [t for t, _ in symbols.texts(v)]
+    shape = [s for s in draw(v, symbols._still(v)) if v.kind == "blk" or not (s[0] in "Tn" and s[3] in own)]
+    return _map(shape, lambda x, y: apply(m, x, y)) + ([] if v.kind == "blk" else _label(v, o))
 
 
 def _transistor(v, o):
@@ -198,9 +209,12 @@ def _marker(m, out, negative=()):
         _name(m["name"], x, y, m.get("side", [-1, 0]), out)
 
 
-def _name(name, x, y, side, out):
+def _name(name, x, y, side, out, wires=()):
     ex, ey = side
-    if ex:
+    if not ex and not ey:                             # on a wire: over a level one, beside an upright one
+        level = any(a[1] == b[1] == y and min(a[0], b[0]) <= x <= max(a[0], b[0]) for w in wires for a, b in w["segments"])
+        _emit([("T", 0, -4, name, "middle") if level else ("T", 5, 4, name, "start")], x, y, out)
+    elif ex:
         _emit([("T", ex * 7, 4, name, "start" if ex > 0 else "end")], x, y, out)
     else:
         _emit([("T", 0, -7 if ey < 0 else 16, name, "middle")], x, y, out)
@@ -225,17 +239,24 @@ def render_svg(schema, c=None, negative=()):
             body.append('<line x1="%g" y1="%g" x2="%g" y2="%g"/>' % (x0, y0, x1, y1))
     for d, v in zip(schema["devices"], c.devs):
         o = d["orient"]
-        shape = _custom(v, o) if v.sym is not None else _transistor(v, o) if v.kind == "t" else _block(v, o) if v.kind == "blk" else _two_pin(v, o)
+        shape = _custom(v, o) if v.sym is not None else _built_in(v, o)
         tags = [t for t in d.get("tags", ()) if t in BADGES]
         if tags:
             shape = shape + [_badge(v, o, tags)]
         _emit(shape, d["x"], d["y"], body)
+    for n in schema.get("notes", ()):
+        size, colour = {"title": (24, "#111"), "heading": (14, "#a33"), "remark": (8, "#555")}[n["kind"]]
+        for i, line in enumerate(n["text"].split("\n")):
+            body.append('<text x="%g" y="%g" font-size="%d" stroke="none" fill="%s" font-family="Helvetica,Arial,sans-serif">%s</text>'
+                        % (n["at"][0], n["at"][1] + size * (1 + 1.4 * i), size, colour, _esc(line)))
+        xs += [n["at"][0], n["at"][0] + size * 0.6 * max(map(len, n["text"].split("\n")))]
+        ys += [n["at"][1], n["at"][1] + size * 1.4 * n["text"].count("\n") + size]
     for x, y in schema["junctions"]:
         body.append('<circle cx="%g" cy="%g" r="2.6" fill="#111"/>' % (x, y))
     for m in schema["markers"]:
         _marker(m, body, negative)
     for l in schema["labels"]:
-        _name(l["name"], l["at"][0], l["at"][1], l.get("side", [0, -1]), body)
+        _name(l["name"], l["at"][0], l["at"][1], l.get("side", [0, -1]), body, schema["wires"])
     xs += [p[0] for d in schema["devices"] for p in d["terminals"].values()] + [m["at"][0] for m in schema["markers"]] + [l["at"][0] for l in schema["labels"]]
     ys += [p[1] for d in schema["devices"] for p in d["terminals"].values()] + [m["at"][1] for m in schema["markers"]] + [l["at"][1] for l in schema["labels"]]
     for w in schema["wires"]:

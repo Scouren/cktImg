@@ -13,13 +13,15 @@ A two-pin part takes the first two pins as a, b; a transistor finds d, g, s (b) 
 the order of its ports. Pins named `hidden` are not drawn or wired.
 
 A symbol may also carry `clear` [x0, y0, x1, y1], the box the writing its own tool puts by
-it takes (parameters, names): other symbols stand clear of it, wires pay to cross it; and
+it takes (parameters, names): other symbols stand clear of it, wires pay to cross it; `says`,
+the box of each text by itself, which a drawing with hints keeps clear; and
 `shapes`, its drawing, for the SVG: [{"kind": "line"|"polygon", "points": [[x, y], ...],
 "filled"?}, {"kind": "circle", "at": [x, y], "r", "filled"?}, {"kind": "text", "at": [x, y],
 "text", "anchor": start|middle|end, "size"}], in the symbol's frame and units.
 """
 import math
 from fractions import Fraction
+from .buses import expand, gather
 from .circuit import MOS, BJT, TWO
 from .custom import leaves
 
@@ -172,10 +174,12 @@ def _fit(d, s, scale):
     else:
         names = {keys[0]: roles["a"]["name"], keys[1]: roles["b"]["name"]}
     out = {"pins": {r: list(v) for r, v in at.items()}, "box": [x0, y0, x1, y1], "b": list(b) if b else None, "names": names}
+    whole = lambda box: [f(Fraction(v).limit_denominator(10 ** 6) * scale for v in box[i::2]) for f in (min, max) for i in (0, 1)]
     if s.get("clear") is not None:                  # its writing: whole px, never smaller, the box in it
-        c = [Fraction(v).limit_denominator(10 ** 6) * scale for v in s["clear"]]
-        (ca, cb), (cc, cd) = sorted((c[0], c[2])), sorted((c[1], c[3]))
+        ca, cc, cb, cd = whole(s["clear"])
         out["clear"] = [min(x0, math.floor(ca)), min(y0, math.floor(cc)), max(x1, math.ceil(cb)), max(y1, math.ceil(cd))]
+    if s.get("says"):
+        out["says"] = [[math.floor(a), math.floor(b), math.ceil(c), math.ceil(d)] for a, b, c, d in map(whole, s["says"])]
     if s.get("shapes"):
         out["shapes"] = scale_shapes(s["shapes"], float(scale))
     if bare:
@@ -206,6 +210,8 @@ def resolve(schema, symbols):
     unit, masters, classes, instances = check(symbols) if symbols else (None, {}, {}, {})
     scale = Fraction(40, unit) if unit else None
     schema["symbol_unit"] = unit
+    if unit and symbols.get("text"):                   # how wide the caller's tool writes a character of a net's name
+        schema["text"] = float(symbols["text"] * scale)
     for d in schema["devices"]:
         d.pop("symbol", None)
         d["symbol_from"] = "box" if kind_of(d["type"]) == "blk" and d["type"] != "opamp" else "builtin"
@@ -213,6 +219,8 @@ def resolve(schema, symbols):
         for src, table, key in keys:
             if key not in table:
                 continue
+            if kind_of(d["type"]) == "blk" and any(len(expand(p["name"])) > 1 for p in table[key]["pins"]):
+                gather(d, [p["name"].lower() for p in table[key]["pins"]])         # a pin of the symbol that is a bus
             got = _fit(d, table[key], scale)
             if isinstance(got, str):
                 notes.append("%s: the symbol for %s %s is not used: it %s" % (d["name"], src, key, got))

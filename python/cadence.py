@@ -59,18 +59,20 @@ def _units(v, grid):
     return int(q) if q.denominator == 1 else None
 
 
-def symbols_from(masters=None, instances=None, classes=None, grid=0.0625, target=40):
+def symbols_from(masters=None, instances=None, classes=None, grid=0.0625, target=40, text=None):
     """A cktImg `symbols` table from Virtuoso geometry. Each table maps a key to {"pins": [{"name",
     "x", "y", "hidden"?}], "box": [x0, y0, x1, y1]} in user units, y up, the pin centres as
     Virtuoso has them; optional "clear" [x0, y0, x1, y1], the box its labels take (the
-    parameters and names Virtuoso writes by an instance: other symbols are placed clear of it),
+    parameters and names Virtuoso writes by an instance: other symbols are placed clear of it), "says",
+    the box of each text by itself, which only a drawing with hints keeps clear,
     and "shapes" (see `art`), its drawing for the SVG; any other key (a cell [lib, cell, view])
     is kept. Mark a pin that is never
     wired (a body, a switch's clock) `hidden`: the box, which in Virtuoso also holds the labels,
     is cut back to every other pin that lies inside it, one edge to each. Every pin must lie on
     `grid`: one that does not raises ValueError naming it. The pitch is the coarsest multiple of
     `grid` that keeps every pin on it and leaves the shortest symbol at least `target` px tall
-    or wide; one pitch is 10 px. -> {"unit", "pitch", "grid", "masters", "instances", "classes"}."""
+    or wide; one pitch is 10 px. `text` is the width the tool writes a character of a net's name in.
+    -> {"unit", "pitch", "grid", "masters", "instances", "classes"}."""
     tables = {"masters": masters or {}, "instances": instances or {}, "classes": classes or {}}
     steps, spans = [], []
     for tname, table in tables.items():
@@ -94,10 +96,12 @@ def symbols_from(masters=None, instances=None, classes=None, grid=0.0625, target
     m = max([d for d in range(1, m + 1) if m % d == 0 and short * PX // d >= target] or [1])
     pitch = Fraction(grid).limit_denominator(10 ** 6) * m
     out = {"unit": UNIT, "pitch": float(pitch), "grid": grid}
+    if text:
+        out["text"] = float(text / pitch)
     for tname, table in tables.items():
         out[tname] = {}
         for key, s in table.items():
-            sym = {k: v for k, v in s.items() if k not in ("pins", "box", "clear", "shapes")}
+            sym = {k: v for k, v in s.items() if k not in ("pins", "box", "clear", "says", "shapes")}
             sym["pins"] = [dict(p, x=int(Fraction(p["x"]).limit_denominator(10 ** 6) / pitch),
                                 y=-int(Fraction(p["y"]).limit_denominator(10 ** 6) / pitch)) for p in s["pins"]]
             x0, y0, x1, y1 = [Fraction(v).limit_denominator(10 ** 6) / pitch for v in s["box"]]
@@ -115,9 +119,12 @@ def symbols_from(masters=None, instances=None, classes=None, grid=0.0625, target
                             side = min(sorted(gaps), key=lambda k: gaps[k])
                             box[side] = x if side in (0, 2) else y
             sym["box"] = [float(v) for v in box]
-            if s.get("clear") is not None:           # its writing: other symbols stand clear of it
-                c0, c1, c2, c3 = [Fraction(v).limit_denominator(10 ** 6) / pitch for v in s["clear"]]
-                sym["clear"] = [float(min(c0, c2)), float(-max(c1, c3)), float(max(c0, c2)), float(-min(c1, c3))]
+            steps = lambda box: [Fraction(v).limit_denominator(10 ** 6) / pitch for v in box]
+            down = lambda c0, c1, c2, c3: [float(min(c0, c2)), float(-max(c1, c3)), float(max(c0, c2)), float(-min(c1, c3))]
+            if s.get("clear") is not None:            # its writing: other symbols stand clear of it
+                sym["clear"] = down(*steps(s["clear"]))
+            if s.get("says"):
+                sym["says"] = [down(*steps(b)) for b in s["says"]]
             if s.get("shapes"):
                 sym["shapes"] = scale_shapes(s["shapes"], 1 / float(pitch), flip=-1)
             out[tname][key] = sym
@@ -171,6 +178,10 @@ def export(placement, symbols):
         return [float(Fraction(p[0]) * s), float(-Fraction(p[1]) * s)]
 
     plan = {"pitch": float(pitch), "instances": [], "wires": [], "pins": [], "labels": []}
+    if placement.get("asides"):
+        plan["asides"] = {n: at(p[:2]) for n, p in placement["asides"].items()}
+    if placement.get("notes"):
+        plan["notes"] = [{"text": n["text"], "kind": n["kind"], "at": at(n["at"])} for n in placement["notes"]]
     points = set()                                    # every point something joins a wire at
     for d in placement["devices"]:
         sym = _used(d, tables)
@@ -181,6 +192,8 @@ def export(placement, symbols):
         given = {p["name"]: (float(Fraction(p["x"]) * pitch), float(-Fraction(p["y"]) * pitch)) for p in sym["pins"]}
         pins, nets = {}, {}
         for term, point in d["terminals"].items():
+            if term in d.get("hidden", ()):           # its symbol has no such pin: the body is a parameter
+                continue
             name = names.get(term, term)
             want = at(point)
             got = place_pin(o, origin, *given[name])
@@ -191,20 +204,23 @@ def export(placement, symbols):
         lib, cell, view = sym["cell"]
         plan["instances"].append({"name": d["name"], "lib": lib, "cell": cell, "view": view, "origin": origin,
                                   "orient": o, "pins": pins, "nets": nets})
+        if "name_at" in d:                             # `hide x.text`: only its name is written, by the caller, there
+            dx, dy, anchor = d["name_at"]
+            plan["instances"][-1]["name_at"] = [*at((d["x"] + dx, d["y"] + dy)), anchor]
     ports = set(placement.get("ports") or ())         # a flow's end that is no port of the cell (a testbench's output) is a name
     for m in placement["markers"]:
         side = [m["side"][0], -m["side"][1]] if m.get("side") else ([0, 1] if m["kind"] == "supply" else [0, -1])
         if m["kind"] == "port" and m["net"] in ports and m["net"] not in {p["name"] for p in plan["pins"]}:
             plan["pins"].append({"name": m["net"], "direction": DIRECTION.get(m.get("direction"), "inputOutput"),
-                                 "at": at(m["at"]), "side": side})
+                                 "at": at(m["at"]), "side": side, "loose": m.get("loose", False)})
         elif m["kind"] == "port":                     # one pin a net: its other ports are names
-            plan["labels"].append({"net": m["net"], "at": at(m["at"]), "side": side, "kind": "name"})
+            plan["labels"].append({"net": m["net"], "at": at(m["at"]), "side": side, "kind": "name", **({"loose": True} if m.get("loose") else {})})
         else:
-            plan["labels"].append({"net": m["net"], "at": at(m["at"]), "side": side, "kind": m["kind"]})
+            plan["labels"].append({"net": m["net"], "at": at(m["at"]), "side": side, "kind": m["kind"], **{k: True for k in ("hint", "loose") if m.get(k)}})
         points.add(tuple(at(m["at"])))
     for l in placement["labels"]:
         side = [l["side"][0], -l["side"][1]]
-        plan["labels"].append({"net": l["net"], "at": at(l["at"]), "side": side, "kind": "name"})
+        plan["labels"].append({"net": l["net"], "at": at(l["at"]), "side": side, "kind": "name", **({"loose": True} if l.get("loose") else {})})
         points.add(tuple(at(l["at"])))
     for w in placement["wires"]:
         for a, b in w["segments"]:
@@ -217,15 +233,17 @@ def export(placement, symbols):
             plan["wires"] += [{"net": w["net"], "points": [p, q]} for p, q in zip(chain, chain[1:])]
     on_wire = {tuple(p) for w in plan["wires"] for p in w["points"]}
     for l in plan["labels"] + plan["pins"]:
-        l["stub"] = None if tuple(l["at"]) in on_wire else _stub(plan, l["at"], l["side"], s * PX)
+        l["stub"] = None if l.pop("loose", False) or tuple(l["at"]) in on_wire else _stub(plan, l["at"], l["side"], s * PX)
     for d, inst in zip(placement["devices"], plan["instances"]):     # a body: named on a short stub of its own
         sym = d.get("symbol") or {}
         names = sym.get("names") or {}
         body = sorted((sym.get("bare") or {}).keys()) + (["B"] if d["type"] in BODY and "B" in d["terminals"] else [])
         for term in body:
             name = names.get(term, term)
+            if term in d.get("hidden", ()):
+                continue
             point, net = inst["pins"][name], inst["nets"][name]
-            if net is None or _named(plan, point):
+            if net is None or _named(plan, point) or tuple(point) in on_wire:
                 continue
             side = _away(point, _box(d, s))
             plan["labels"].append({"net": net, "at": point, "side": side, "kind": "bare",
@@ -372,7 +390,7 @@ def art(placement, name, grid=0.0625, scale=1):
     if v.sym is not None:
         raise ValueError("%s is drawn with a caller's symbol, not a built-in one" % name)
     o = d["orient"]
-    strokes = (render._transistor(v, o) if v.kind == "t" else render._block(v, o) if v.kind == "blk" else render._two_pin(v, o))
+    strokes = render._built_in(v, o)
     own = {v.name} | {t for t, _ in symbols.texts(v)}
     k = Fraction(grid).limit_denominator(10 ** 6) * Fraction(scale).limit_denominator(10 ** 6) / PX
     f = lambda x, y: [float(Fraction(x).limit_denominator(10 ** 6) * k), float(-Fraction(y).limit_denominator(10 ** 6) * k)]

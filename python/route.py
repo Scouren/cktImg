@@ -326,10 +326,8 @@ def _reroute(maze, keys, points, parts):
             break
 
 
-def route(c, k, schema, groups=()):
-    """Fill the stamped `schema` with wires, markers, labels and junctions. -> notes"""
-    maze, notes = Maze(), []
-    terms = _terminals(c, schema)
+def stand(c, schema, maze):
+    """Put every symbol and its writing on the grid."""
     for d, v in zip(schema["devices"], c.devs):
         b, t = symbols.body(v, d["orient"]), symbols.label_box(v, d["orient"])
         maze.block(d["x"] + b[0], d["y"] + b[1], d["x"] + b[2], d["y"] + b[3])
@@ -340,9 +338,17 @@ def route(c, k, schema, groups=()):
         if t:                                          # round inward: a name does not close the track beside it
             maze.text(-(-(d["x"] + t[0]) // CELL) * CELL, -(-(d["y"] + t[1]) // CELL) * CELL,
                       (d["x"] + t[2]) // CELL * CELL, (d["y"] + t[3]) // CELL * CELL, OVER_TEXT)
-    named = {n for n, r in k.view.k.roles.items() if r in ("bias", "clock")}
+
+
+def route(c, k, schema, groups=()):
+    """Fill the stamped `schema` with wires, markers, labels and junctions. -> notes"""
+    maze, notes = Maze(), []
+    terms = _terminals(c, schema)
+    stand(c, schema, maze)
+    named = {n for n, r in k.view.k.roles.items() if r in ("bias", "clock")} | c.buses
     band = {d["name"]: d.get("band", 0) for d in schema["devices"]}
     bare = {n for d in schema["devices"] for n in (d.get("bare") or {}).values()}     # a body's net: named, so its wire is too
+    bare |= c.members                                  # a net a bus holds is joined to it by its name
     bare |= {d["nets"]["B"] for d in schema["devices"] if d["type"] in ("nmos", "pmos") and d["nets"].get("B")}
     pieces, net_of = _split(c, k, terms, named, band)
     for key, pins in pieces.items():
