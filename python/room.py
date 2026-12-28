@@ -3,13 +3,14 @@
     rectangles(form) -> [Rect]
     fixes(a, b)      -> [(axis, side, side, gap)]     the ways to part two boxes that stand too near
     hurts(a, b)      -> True when two that found no room really touch
-    in_the_way(form) -> {pair}                        what touches in a drawing as it stands
+    in_the_way(form) -> {pair | line}                 what touches in a drawing as it stands, and the lines with no room for their names
+    nameless(form, rects) -> [(line, ways)]           the lines too short, or too beset, for the name on them
     beside(mine, boxes, kind, size) -> (x, y, near)   a clear place for a note in a drawing as it stands
 """
 import copy
 from . import symbols
 from .form import off, owner
-from .ink import GRID, room, side, stub
+from .ink import GRID, STEP, room, side, stub
 
 NEAR, REACH = 6, 80                                    # px of air around a note in a drawing that stands; how far off it is still beside its things
 CLEAR = {"bb": 40, "bw": 20, "ww": 20, "bt": 10, "tw": 10, "tt": 10}     # px between bodies, wires and texts
@@ -113,11 +114,31 @@ def pair(a, b):
 
 
 def in_the_way(form):
-    """What a placed form has over a text, or touching, as pairs of what and what kind."""
+    """What a placed form has over a text, or touching, as pairs of what and what kind; and its lines that are `nameless`."""
     bare = copy.copy(form)
     bare.blocks = {}                                   # the caller's texts have no place yet
     rects = rectangles(bare)
-    return {pair(a, b) for i, a in enumerate(rects) for b in rects[i + 1:] if fixes(a, b) and hurts(a, b)}
+    return {pair(a, b) for i, a in enumerate(rects) for b in rects[i + 1:] if fixes(a, b) and hurts(a, b)} | {run for run, _ in nameless(bare, rects)}
+
+
+def nameless(f, rects):
+    """[(line, [(axis, side, side, px)])]: the lines with a name on them that have no clear stretch as long as it, and how each
+    stretch they have would be, the longest first."""
+    out = []
+    for run in (r for r, kind in f.tags.items() if kind == "name"):
+        n = 0 if f.runs[run][0] else 1
+        b = symbols.mark_box("name", f.net(run), 0, 0, (0, 0), f.text, level=not n)
+        need, lo, hi = int(-(-(b[n + 2] - b[n] + STEP) // GRID) * GRID), f.at[run][1 - n] + b[1 - n] + 2, f.at[run][1 - n] + b[3 - n] - 2
+        stops = [(at, at, own, own) for m in f.runs[run][1] for at, own in [(f.place(m, n), off(f, m, n))]]
+        first, last = min(stops)[0], max(stops)[0]
+        stops += [(r.box[n], r.box[n + 2], r.own[n], r.own[n + 2]) for r in rects if r.run != run and r.box[1 - n] < hi and r.box[3 - n] > lo and r.box[n] < last and r.box[n + 2] > first]
+        gaps, far = [], min(stops, key=lambda q: q[:2])
+        for q in sorted(stops, key=lambda q: q[:2])[1:]:
+            gaps.append((q[0] - far[1], far[3], q[2]))
+            far = max(far, q, key=lambda q: q[1])
+        if gaps and max(g[0] for g in gaps) < need:
+            out.append((run, [(n, a, b, need) for _, a, b in sorted(gaps, key=lambda g: -g[0]) if a[0] != b[0]]))
+    return out
 
 
 def beside(mine, boxes, kind, size, wrong=lambda box: False):

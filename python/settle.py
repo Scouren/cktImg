@@ -12,7 +12,7 @@ from . import heads
 from .form import SPAN, flush, like, off, owner, taps
 from .ink import GRID, STEP
 from .paths import NO, Axis
-from .room import fixes, hurts, pair, rectangles
+from .room import fixes, hurts, nameless, pair, rectangles
 
 LEAD = 60                                              # px from a port to the first thing on its wire
 ROUNDS, TRIES, SWEEPS, MANY = 80, 60, 60, 40
@@ -25,7 +25,7 @@ class Settled:
     """form: the `Form`, placed; refused [(order, [sources against it])]; bent [(pin, run)]: pins an order keeps off
     the line of wire they look along; loose {net}: nets of the plain drawing whose wires did not keep; tight
     [(thing, thing)] that found no room."""
-    __slots__ = ("form", "refused", "bent", "loose", "tight", "axes", "leads", "crowded", "was", "bends", "even", "near", "uneven", "soft", "flat", "pushed", "gone", "hard", "long", "paced")
+    __slots__ = ("form", "refused", "bent", "loose", "tight", "axes", "leads", "crowded", "was", "bends", "even", "near", "uneven", "soft", "flat", "pushed", "gone", "hard", "long", "paced", "short")
 
 
 def settle(form, orders, kept=(), even=(), near=(), loose=(), had=()):
@@ -43,14 +43,15 @@ def settle(form, orders, kept=(), even=(), near=(), loose=(), had=()):
         s = _try(form, [o for o in orders if o[4] is not None or not {o[:3], (o[0], o[2], o[1])} & gone], set(kept) - loose, loose, bends, even, near, gone)
         hurt = [(a, b) for a, b, _ in s.crowded if hurts(a, b) and pair(a, b) not in had]
         s.loose, s.tight = set(loose), sorted({(a.run or min(a.of), b.run or min(b.of)) for a, b in hurt})
-        return (len(hurt), len(s.crowded)), s, hurt
+        s.short = [ways for run, ways in s.short if run not in had]
+        return (len(hurt) + len(s.short), len(s.crowded)), s, hurt
     for _ in range(TRIES):
         for p in undone & set(form.cross):
             form = _copy(form)
             loose |= form.unpair(form.nets[p[0] + ".g"])
         size = len(loose) + len(bends)
         bad, s, hurt = go(gone)
-        squeeze = set().union(*(_squeezing(s, ways, True) for a, b, ways in s.crowded if (a, b) in hurt)) - gone
+        squeeze = set().union(*(_squeezing(s, ways, True) for a, b, ways in s.crowded if (a, b) in hurt), *(_squeezing(s, ways, False) for ways in s.short)) - gone
         meet = {p for p in plain - undone if any("cross %s %s" % p in why for _, why in s.refused) or any(r.kind == "b" and {*p} <= r.of and not o.run for q in hurt for r, o in (q, q[::-1]))}
         if meet:
             undone |= meet
@@ -356,18 +357,14 @@ def _part(s):
                 ways = fixes(a, b)
                 if ways:
                     pushed |= _push(s, ways, (a, b))
-        for run, kind in s.form.tags.items():          # a level line as long as the name on it
-            level, members = s.form.runs[run]
-            if level and kind == "name":
-                y, need = s.form.at[run][1], int(-(-(s.form.text * len(s.form.net(run)) + STEP) // GRID) * GRID)
-                stops = sorted({(s.form.place(m, 0), *off(s.form, m, 0)) for m in members})
-                stops += [(r.box[0], *r.own[0]) for r in rects if r.kind == "w" and not r.level and r.box[1] < y and r.box[3] > y - 14 and stops[0][0] < r.box[0] < stops[-1][0]]      # what crosses it
-                gaps = [(b[0] - a[0], a[1:], b[1:]) for a, b in zip(sorted(stops), sorted(stops)[1:])]
-                if gaps and max(g[0] for g in gaps) < need:
-                    for _, (a, i), (b, j) in sorted(gaps, reverse=True):
-                        if a != b and s.axes[0].least(a, b) < need + i - j and s.axes[0].add(a, b, need + i - j, None):
-                            pushed = True
-                            break
+        s.short = []
+        for run, ways in nameless(s.form, rects):      # a line has a clear stretch for the name on it
+            for axis, (a, i), (b, j), need in ways:
+                if s.axes[axis].least(a, b) < need + i - j and s.axes[axis].add(a, b, need + i - j, None):
+                    pushed = True
+                    break
+            else:
+                s.short.append((run, ways))
         if not pushed:
             if even and not airy:
                 airy = True

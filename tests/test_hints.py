@@ -554,6 +554,13 @@ class Trial(Case):
                 self.assertEqual([t for _, t in r.findings if "a heading" in t or "a remark" in t], [], (name, d["name"]))
                 self.assertLessEqual(len(r.findings), len(base), (name, d["name"]))
 
+    def test_a_line_has_room_for_the_name_on_it(self):
+        """Level or upright, beside pins 20 px apart: the line gets a clear stretch, and orders of the plain drawing give way for it."""
+        cells = (".subckt cell a b c d e f g h\n.ends\n.subckt top a b c d e f g h\nX1 a b n1 d e f g h cell\n"
+                 "X2 n1 b n2 d n3 f n4 h cell\nR1 n2 n3 1k\nR2 n1 e 1k\n.ends\n")
+        for deck, line in ((BOXES, "name en : en.6"), (BOXES, "name en : en.8"), (cells, "name d : d.5"), (cells, "name h : h.6")):
+            self.assertEqual(draw(deck, line).findings, [], line)
+
     def test_a_heading_with_no_room_says_so(self):
         """A note alone moves nothing: far from what it is over, its line is not wholly shown."""
         x, y, near = room.beside([(0, 0, 40, 40)], [(0, 0, 40, 40), (-500, -400, 900, 0)], "heading", (120, 19))

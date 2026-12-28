@@ -77,7 +77,7 @@ When you know how the drawing should look, say it. `row m1 m2`, `face m3 : g rig
 `wire out level : m4.d @out`: a hint replaces what it names, and all the rest stays as it was or
 gives way. Any drawing of level and upright wires can be said this way: the drawings of 5,231
 circuits, written as hints and drawn again from those lines alone, come back the same and legal
-in 99.8% of the cases (`tools/roundtrip.py`). The read-back says what became of each hint, judged on
+in 99.9% of the cases (`tools/roundtrip.py`). The read-back says what became of each hint, judged on
 the finished drawing, which line it goes against, and all the rest of the drawing as lines to copy and change, so that a
 writer who sees no picture can work with it.
 [The first page of the manual](docs/CONTROLS.md#the-page-to-work-from) is all a writer needs.
