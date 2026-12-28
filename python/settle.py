@@ -8,6 +8,7 @@ sources that says otherwise. Lengths come from here alone: things are pushed apa
 touch, then everything with room to spare stands in the middle of it.
 """
 import copy
+import heapq
 from . import heads
 from .form import SPAN, flush, like, off, owner, taps
 from .ink import GRID, STEP
@@ -25,28 +26,29 @@ class Settled:
     """form: the `Form`, placed; refused [(order, [sources against it])]; bent [(pin, run)]: pins an order keeps off
     the line of wire they look along; loose {net}: nets of the plain drawing whose wires did not keep; tight
     [(thing, thing)] that found no room."""
-    __slots__ = ("form", "refused", "bent", "loose", "tight", "axes", "leads", "crowded", "was", "bends", "even", "near", "uneven", "soft", "flat", "pushed", "gone", "hard", "long", "paced", "short")
+    __slots__ = ("form", "refused", "bent", "loose", "tight", "axes", "leads", "crowded", "was", "bends", "even", "near", "uneven", "soft", "flat", "pushed", "gone", "hard", "long", "paced", "short", "search")
 
 
-def settle(form, orders, kept=(), even=(), near=(), loose=(), had=()):
+def settle(form, orders, kept=(), even=(), near=(), loose=(), had=(), search=False):
     """-> Settled, `form` with its places. even [(source, axis, pairs, things, nets)]: pairs at equal distances from an
     axis those things stand on, and {net: the net of its image}; near [(source, tight | loose | even, things)]. `kept`: nets of `form` whose lines are only the plain drawing's: they
     give way as a whole where they do not fit; a line a hint asks for gets bends instead. What does not fit is
     known only once all is placed, so it is tried again with that known. `loose`: those known not to fit. `had`: what was
-    `in_the_way` in the plain drawing: parted where there is room, but nothing else gives way for it."""
+    `in_the_way` in the plain drawing: parted where there is room, but nothing else gives way for it. `search`: where things still
+    touch, go back to the best attempt and look around it, as long again."""
     loose, bends, gone, best = set(loose), set(), set(), None
     plain = {p for p in form.cross if {form.nets[d + ".g"] for d in p} <= set(kept)}
     undone = set()                                     # the Xs of the plain drawing that are in the way
 
-    def go(gone):
+    def go(gone, loose=loose, bends=bends):
         """One attempt -> (how bad it is, the attempt, what touches in it)"""
-        s = _try(form, [o for o in orders if o[4] is not None or not {o[:3], (o[0], o[2], o[1])} & gone], set(kept) - loose, loose, bends, even, near, gone)
+        s = _try(search, form, [o for o in orders if o[4] is not None or not {o[:3], (o[0], o[2], o[1])} & gone], set(kept) - loose, loose, bends, even, near, gone)
         hurt = [(a, b) for a, b, _ in s.crowded if hurts(a, b) and pair(a, b) not in had]
         s.loose, s.tight = set(loose), sorted({(a.run or min(a.of), b.run or min(b.of)) for a, b in hurt})
         s.short = [ways for run, ways in s.short if run not in had]
         return (len(hurt) + len(s.short), len(s.crowded)), s, hurt
     for _ in range(TRIES):
-        for p in undone & set(form.cross):
+        for p in sorted(undone & set(form.cross)):
             form = _copy(form)
             loose |= form.unpair(form.nets[p[0] + ".g"])
         size = len(loose) + len(bends)
@@ -57,7 +59,7 @@ def settle(form, orders, kept=(), even=(), near=(), loose=(), had=()):
             undone |= meet
             continue
         if best is None or bad < best[0]:
-            best = bad, s, set(gone)
+            best = bad, s, set(gone), hurt, set(bends)
         if squeeze:                                    # an order of the plain drawing, or a push, that leaves something no room
             gone |= squeeze
             continue
@@ -68,30 +70,66 @@ def settle(form, orders, kept=(), even=(), near=(), loose=(), had=()):
                 bends |= {(m, r.run) for m in form.runs[r.run][1] if m in form.pins and not form.pins[m][3 + r.level]}
         if len(loose) + len(bends) == size:
             break
-    bad, s, gone = best
+    bad, s, gone, hurt, was_bent = best
     loose = set(s.loose)
     for _ in range(TRIES // 10 if bad[0] else 0):      # what touches because its push was taken back gets it again
         back = {(n, t, u, "push") for a, b, ways in s.crowded if hurts(a, b) for n, (t, _), (u, _), _ in ways} & gone
-        worse, t, _ = go(gone - back) if back else (bad, s, ())
+        worse, t, still = go(gone - back, loose) if back else (bad, s, ())
         if worse >= bad:
             break
-        bad, s, gone = worse, t, gone - back
+        bad, s, gone, hurt, was_bent = worse, t, gone - back, still, set(bends)
+    todo, seen, n = [], set(), 0                       # from the best so far, one step at a time, the most promising first
+    state = (frozenset(gone), frozenset(loose), frozenset(was_bent))
+    at = bad, s, hurt, state
+    for _ in range(TRIES if search and bad[0] else 0):
+        for i, step in enumerate(_steps(at[1], at[2], *at[3], kept, form)):
+            if step not in seen:
+                seen.add(step)
+                heapq.heappush(todo, (at[0], n, i, step))
+        n -= 1
+        if not todo:
+            break
+        state = heapq.heappop(todo)[3]
+        at = (*go(*state), state)
+        if at[0] < bad:
+            bad, s, (gone, loose, bends) = at[0], at[1], map(set, state)
+        if not bad[0]:
+            break
     was = [max(v) - min(v) if v else 0 for v in ([at[n] for at in form.at.values() if at[n] is not None] for n in (0, 1))]
     for _ in range(TRIES // 10):                       # what makes the page longer than the plain one, for nothing, goes too
         more = {o for o in _stretching(s) if s.long[o[0]] > LONGER * was[o[0]] + 4 * LEAD} - gone
-        worse, t, _ = go(gone | more) if more else (bad, s, ())
+        worse, t, _ = go(gone | more, loose, bends) if more else (bad, s, ())
         if not more or worse > bad or len(t.refused) > len(s.refused) or t.long[0] * t.long[1] >= SMALLER * s.long[0] * s.long[1]:
             break
         bad, s, gone = worse, t, gone | more
     return s
 
 
-def _try(plain, orders, kept, loose, bends, even, near, gone):
+def _steps(s, hurt, gone, loose, bends, kept, form):
+    """(gone, loose, bends) one step on from an attempt, for each pair that touches in it: what bars one of the ways to part the two
+    goes, with the same said of what is tied to those things, or a push taken back is tried again, or a line of the plain drawing is
+    left to the router, or one that is asked for bends."""
+    tied = lambda ax, a, b: a == b or {a, b} <= ax.i.keys() and NO < ax.least(a, b) == -ax.least(b, a)
+    for a, b, ways in [c for c in s.crowded if (c[0], c[1]) in hurt]:
+        for way in ways:
+            for o in _squeezing(s, [way], True) - gone:
+                yield gone | {o} | {q for q in s.soft if len(o) == 3 and q[0] == o[0] and all(tied(s.axes[o[0]], *p) for p in zip(q[1:], o[1:]))}, loose, bends
+            axis, (t, _), (u, _), _ = way
+            if (axis, t, u, "push") in gone:
+                yield gone - {(axis, t, u, "push")}, loose, bends
+        for r in (r for r in (a, b) if r.run in s.form.runs):
+            if s.form.net(r.run) in kept:
+                yield gone, loose | {s.form.net(r.run)}, bends
+            elif r.run in form.runs and "t" not in (a.kind, b.kind):
+                yield gone, loose, bends | {(m, r.run) for m in form.runs[r.run][1] if m in form.pins and not form.pins[m][3 + r.level]}
+
+
+def _try(search, plain, orders, kept, loose, bends, even, near, gone):
     """One go at it, with the nets already known to be `loose` left out, the pins of `bends` bent and nothing pushed as in `gone`."""
     s = _bare(_copy(plain))
-    s.gone, s.pushed = gone, set()
+    s.gone, s.pushed, s.search = gone, set(), search
     form = s.form
-    for net in loose:
+    for net in sorted(loose):
         _drop(form, net)
     s.axes = _axes(form, even)
     s.hard = None
@@ -111,14 +149,14 @@ def _try(plain, orders, kept, loose, bends, even, near, gone):
             ax.add(a, mid, reach(a, 1), source) and ax.add(mid, b, reach(b, -1), source) if a in ax.i and b in ax.i else None
     for run in [r for r in form.runs if form.net(r) not in kept]:
         _join(s, run, "wire " + run)
-        for m in [m for m in form.runs[run][1] if form.marks.get(m) == "port"]:      # a port stands well clear of the rest
+        for m in [m for m in sorted(form.runs[run][1]) if form.marks.get(m) == "port"]:      # a port stands well clear of the rest
             axis = 0 if form.runs[run][0] else 1
-            for x in form.runs[run][1] - {m}:
+            for x in sorted(form.runs[run][1] - {m}):
                 (a, i), (b, j) = off(form, m, axis), off(form, x, axis)
                 if a in s.axes[axis].i and b in s.axes[axis].i:
                     s.leads += [(axis, a, b, LEAD - j)] if s.axes[axis].least(a, b) > 0 else [(axis, b, a, LEAD + j)] if s.axes[axis].least(b, a) > 0 else []
     s.hard = [a.copy() for a in s.axes]                # what the hints alone say
-    for net in {form.net(r) for r in form.runs} - set(kept):       # a pin no line names has the net's one line on the side it looks, too
+    for net in sorted({form.net(r) for r in form.runs} - set(kept)):       # a pin no line names has the net's one line on the side it looks, too
         for level in (False, True):
             lines = [r for r in form.runs if form.net(r) == net and form.runs[r][0] == level]
             for p in [p for p, n in form.nets.items() if n == net and p in form.pins and p not in form.said and p[-2:] not in (".b", ".x")] if len(lines) == 1 else ():
@@ -163,7 +201,7 @@ def _ends(s, run, plain):
     f, rows = s.form, taps(plain, run)
     axis = 0 if f.runs[run][0] else 1
     for m in sorted(m for m in f.runs[run][1] if m in f.marks):
-        rest, here = [x for x in f.runs[run][1] if x != m], [a.copy() for a in s.axes]
+        rest, here = [x for x in sorted(f.runs[run][1]) if x != m], [a.copy() for a in s.axes]
         first = m in rows[0]
         if not all(_put(s, axis, *((m, x) if first else (x, m)), False, None) for x in rest):
             s.axes[:] = here
@@ -280,8 +318,8 @@ def _join(s, run, source):
     """The rules of a line of wire: a pin that looks across it has it on the side it looks, one that looks along it lies on it
     and ends it. One that cannot gets a bend. -> False when a rule of a kept line does not hold"""
     f, (level, members) = s.form, s.form.runs[run]
-    over, along, ok = s.axes[level], s.axes[1 - level], True
-    for m in sorted(members):
+    over, along, ok, members = s.axes[level], s.axes[1 - level], True, sorted(members)
+    for m in members:
         if m in f.runs:
             continue
         if m in f.marks:
@@ -354,7 +392,7 @@ def _part(s):
             for b in rects[n + 1:]:
                 if b.box[0] >= a.box[2] + 40:
                     break
-                ways = fixes(a, b)
+                ways = fixes(a, b, s.search)
                 if ways:
                     pushed |= _push(s, ways, (a, b))
         s.short = []

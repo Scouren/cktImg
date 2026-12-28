@@ -24,7 +24,7 @@ def tie(s):
     for name, (kind, things, wide, high) in s.form.heads.items():
         left, top = ends(things)
         under = {run for run, _ in _reached(s, things, at[top][1] + own[top][1]) if kind == "heading" and (run, at[top][1]) in met}
-        for run in under:
+        for run in sorted(under):
             down.add(name, run, high + gap, None)      # it is theirs: the heading goes above, level with those beside it
         things = [t for t in things if t in own]
         wires = _onward(s, things, kind, min([at[t][1] + own[t][1] for t in things] + [at[r][1] for r in under]) if kind == "heading" else max(at[t][1] + own[t][3] for t in things), under)

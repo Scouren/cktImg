@@ -8,6 +8,8 @@ import json
 import os
 import random
 import re
+import subprocess
+import sys
 import unittest
 from unittest import mock
 from cktimg import describe, draw, form, paths, place, room, short, suggest
@@ -561,6 +563,24 @@ class Trial(Case):
                 r = draw(deck, "%s\nnote over %s : a heading\nnote %s : a remark" % (order, d["name"], d["name"]))
                 self.assertEqual([t for _, t in r.findings if "a heading" in t or "a remark" in t], [], (name, d["name"]))
                 self.assertLessEqual(len(r.findings), len(base), (name, d["name"]))
+
+    def test_a_line_can_go_and_the_drawing_stays_legal(self):
+        """Without one of them the other lines still have a drawing that shows them: the solver finds it, though its first way there fails."""
+        cells = ["%d%d" % (i, j) for i in range(2) for j in range(3)]
+        deck = ".subckt cell x w y\n.ends\n.subckt top x0 x1 w y0 y1 y2\n" + "".join("X%s x%s w y%s cell\n" % (n, n[0], n[1]) for n in cells) + ".ends\n"
+        lines = ["grid x00 x01 x02 / x10 x11 x12", "name : " + " ".join("x%s.w" % n for n in cells)]
+        lines += ["wire y%d upright : x0%d.y x1%d.y @y%d" % ((j,) * 4) for j in range(3)] + ["wire x%d level : @x%d x%d.[2..4]" % ((i,) * 3) for i in range(2)]
+        lines += ["wire x%s.%d upright : x%s x%s.x" % (n[0], int(n[1]) + 2, n[0], n) for n in cells]
+        for gone in lines:
+            self.assertEqual(draw(deck, "\n".join(l for l in lines if l != gone)).findings, [], gone)
+
+    def test_the_same_input_gives_the_same_drawing(self):
+        """Whatever order Python keeps a set in: that differs from run to run."""
+        code = ("import sys, json; sys.path.insert(0, %r); import _src; from cktimg import draw; "
+                "s = draw(open(%r).read().replace('*@', '*'), 'row m1 m4').schema; print(json.dumps([s['wires'], s['devices']]))"
+                % (os.path.join(HERE, "..", "tools"), os.path.join(HERE, "decks", "amplifier.sp")))
+        out = {subprocess.run([sys.executable, "-c", code], env={**os.environ, "PYTHONHASHSEED": seed}, capture_output=True, text=True, check=True).stdout for seed in "123"}
+        self.assertEqual(len(out), 1)
 
     def test_a_line_has_room_for_the_name_on_it(self):
         """Level or upright, beside pins 20 px apart: the line gets a clear stretch, and orders of the plain drawing give way for it."""

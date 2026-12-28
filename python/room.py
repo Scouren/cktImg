@@ -26,21 +26,22 @@ class Rect:
         self.box = [at[t][n % 2] + d for n, (t, d) in enumerate(own)]
 
 
-def fixes(a, b):
-    """[(axis, side, side, gap)]: the ways to part two boxes that stand too near; [] when they do not."""
+def fixes(a, b, search=False):
+    """[(axis, side, side, gap)]: the ways to part two boxes that stand too near; [] when they do not. `search`: those that make a detour, too."""
     if a.net == b.net if a.kind == b.kind == "w" else a.of & b.of:
         return []
     gap = CLEAR["".join(sorted(a.kind + b.kind))]
     if a.kind == b.kind == "w" and a.level != b.level:
-        return _cross(a, b)
+        return _cross(a, b, search)
     near = [a.box[n] - gap < b.box[n + 2] and b.box[n] - gap < a.box[n + 2] for n in (0, 1)]
     if not all(near) or a.kind == b.kind == "w" and not any(a.box[n] < b.box[n + 2] and b.box[n] < a.box[n + 2] for n in (0, 1)) and a.box[1 - a.level] - 1 > b.box[3 - a.level]:
         return []
     return [(n, p.own[n + 2], q.own[n], gap) for n in (0, 1) for p, q in ((a, b), (b, a))]
 
 
-def _cross(a, b):
-    """Two wires at right angles may cross; an end of one may not come near the other."""
+def _cross(a, b, search):
+    """Two wires at right angles may cross; an end of one may not come near the other. Then the end goes on across it, or stops
+    before it, or the other stands beyond either end of the first."""
     out, inside = [], []
     for n, (line, span) in enumerate(((b, a), (a, b)) if a.level else ((a, b), (b, a))):     # n: the axis `line` has its place on
         at, lo, hi = line.box[n], span.box[n], span.box[n + 2]
@@ -52,6 +53,8 @@ def _cross(a, b):
             end = span.own[n] if low else span.own[n + 2]
             ways = [(n, line.own[n], end, GRID), (n, end, line.own[n], GRID)]
             out += ways
+        elif search:
+            out += [(n, line.own[n], span.own[n], GRID), (n, span.own[n + 2], line.own[n], GRID)]
     return [] if all(inside) else out
 
 
@@ -99,7 +102,7 @@ def rectangles(f):
         lo, hi, me = ends[0][1], ends[-1][1], (run, 0)
         out.append(Rect(at, [lo, me, hi, me] if level else [me, lo, me, hi], "w",
                          {run} | {owner(f, m) for m in members if m in f.marks or m in f.pins and (not f.pins[m][3 + level] or f.place(m, int(level)) == at[run][int(level)])}, f.net(run), level, run))
-        for m in members:
+        for m in sorted(members):
             if m in f.pins and f.pins[m][3 + level]:   # a leg: from the pin to the line
                 d, by, way = f.pins[m][0], f.pins[m][1:3], f.pins[m][3 + level]
                 pin, side_ = ((d, by[1 - n]), (d, by[n]))
@@ -129,7 +132,7 @@ def nameless(f, rects):
         n = 0 if f.runs[run][0] else 1
         b = symbols.mark_box("name", f.net(run), 0, 0, (0, 0), f.text, level=not n)
         need, lo, hi = int(-(-(b[n + 2] - b[n] + STEP) // GRID) * GRID), f.at[run][1 - n] + b[1 - n] + 2, f.at[run][1 - n] + b[3 - n] - 2
-        stops = [(at, at, own, own) for m in f.runs[run][1] for at, own in [(f.place(m, n), off(f, m, n))]]
+        stops = [(at, at, own, own) for m in sorted(f.runs[run][1]) for at, own in [(f.place(m, n), off(f, m, n))]]
         first, last = min(stops)[0], max(stops)[0]
         stops += [(r.box[n], r.box[n + 2], r.own[n], r.own[n + 2]) for r in rects if r.run != run and r.box[1 - n] < hi and r.box[3 - n] > lo and r.box[n] < last and r.box[n + 2] > first]
         gaps, far = [], min(stops, key=lambda q: q[:2])

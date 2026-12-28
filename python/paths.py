@@ -84,14 +84,14 @@ class Axis:
             head[t] = next((u for u in head if head[u] == u and self.least(u, t) == -self.least(t, u) != -NO), t)
             off[t] = 0 if head[t] == t else self.least(head[t], t)
         far, i = self.far, self.i
-        first = {h: max(row[i[h]] for row in far) for h in set(head.values())}
+        first = {h: max(row[i[h]] for row in far) for h in dict.fromkeys(head.values())}
         last = {h: max(map(max, far)) - max(far[i[h]]) for h in first}         # further out only makes the page longer
         after, before = collections.defaultdict(dict), collections.defaultdict(dict)
         for (a, b), (d, _) in self.said.items():
             u, v, d = head[a], head[b], d + off[a] - off[b]
             if u != v:
                 after[v][u], before[u][v] = max(d, after[v].get(u, NO)), max(d, before[u].get(v, NO))
-        at = {h: at[h] - 0.0 for h in set(head.values())}
+        at = {h: at[h] - 0.0 for h in dict.fromkeys(head.values())}
         for _ in range(sweeps):
             for h in sorted(at, key=lambda h: at[h]):
                 low = max((at[u] + d for u, d in after[h].items()), default=None)

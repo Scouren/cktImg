@@ -43,22 +43,25 @@ def trip(schema):
 
 
 def local(deck, text, **given):
-    """[(line, pairs, devices, nets)] for each hint: how many pairs of devices it does not name stand another way to each
-    other without it, how many such devices are turned another way, how many nets it does not name are wired another way."""
+    """[(line, pairs, devices, nets, faults)] for each hint: how many pairs of devices it does not name stand another way to each
+    other without it, how many such devices are turned another way, how many nets it does not name are wired another way, and what is
+    faulty in the drawing then that is not with it."""
     lines, out = [l for l in text.splitlines() if l.split("#")[0].strip()], []
     look = lambda r: r.hints.after if r.hints else form.read(r.schema, r.circuit)
-    whole = look(draw(deck, text, **given))
+    first = draw(deck, text, **given)
+    whole = look(first)
     e = hints.Edit(whole, draw(deck, "", **given).circuit)
     sign = lambda f, a, b: [(f.at[a][n] > f.at[b][n]) - (f.at[a][n] < f.at[b][n]) for n in (0, 1)]
     style = lambda f, n: (any(f.net(r) == n for r in f.runs), sum(f.nets[p] == n for p in f.said))
     for line in lines:
-        f = look(draw(deck, "\n".join(l for l in lines if l is not line), **given))
+        r = draw(deck, "\n".join(l for l in lines if l is not line), **given)
+        f = look(r)
         said = {t for w in re.sub(r"^\s*(\*@)?", "", line).lower().replace("/", " ").split() for t in (w, *hints.expand(w))}
         named = {d for d in whole.devs if d in said or any(t.startswith(d + ".") for t in said)}
         nets = {n for n in whole.names if n in said or any(whole.net(t.lstrip("@")) == n for t in said)} | {whole.nets.get(p) for p in whole.pins if whole.pins[p][0] in named}
         rest = [d for d in whole.devs if d not in named]
         out.append((line, sum(sign(whole, a, b) != sign(f, a, b) for a, b in itertools.combinations(rest, 2)),
-                    sum(not form.same_ways(whole, f, d) for d in rest), sum(style(whole, n) != style(f, n) for n in whole.names - nets)))
+                    sum(not form.same_ways(whole, f, d) for d in rest), sum(style(whole, n) != style(f, n) for n in whole.names - nets), [t for g, t in r.findings if (g, t) not in first.findings]))
     return out, len(e.form.devs)
 
 
@@ -97,9 +100,9 @@ def main():
     args = ap.parse_args()
     if args.local:
         rows, n = local(*(open(p).read() for p in args.path))
-        for line, pairs, turned, nets in rows:
-            print("%3d of %d pairs  %d turned  %d nets  %s" % (pairs, n * (n - 1) // 2, turned, nets, line))
-        return 0
+        for line, pairs, turned, nets, faults in rows:
+            print("%3d of %d pairs  %d turned  %d nets  %s%s" % (pairs, n * (n - 1) // 2, turned, nets, line, "   FAULTY: %s" % faults[0] if faults else ""))
+        return int(any(row[4] for row in rows))
     kinds, total, same, lines = collections.Counter(), 0, 0, 0
     for name, path in decks(args):
         with open(path) as f:

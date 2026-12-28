@@ -46,17 +46,38 @@ def draft(f, named):
 
 
 def arrange(schema, c, k, hints):
-    """Draw the schema again as the hints have it. A wire of the plain drawing that ends up in the way of another is routed
-    afresh. -> Read"""
-    plain, loose = copy.deepcopy({key: schema[key] for key in schema if key != "devices"}), set()
+    """Draw the schema again as the hints have it. -> Read"""
+    plain, had = copy.deepcopy({key: schema[key] for key in schema if key != "devices"}), {t for _, t in gates.written({**schema, "asides": {}}, c)}
     where = [(d["x"], d["y"], d["orient"]) for d in schema["devices"]]
-    looks, lone, apart = {}, set(), set()
-    before = form.read(schema, c)
-    e = _edit(before, c, k, hints)
+    e = _edit(form.read(schema, c), c, k, hints)
     if not {h.of or h.text for h in e.hints if h.verb not in ("note", "hide")} - {t for t, _ in e.notes}:
         return _as_it_stands(schema, c, e)
+
+    def afresh():
+        schema.update(copy.deepcopy(plain))
+        symbols.stamp(schema, c, {v.name: at for v, at in zip(c.devs, where)}, {d["name"]: d.get("band", 0) for d in schema["devices"]})
+
+    def faults():
+        now = Ckt(schema)
+        return len(gates.check(schema, now)), sum(t not in had for _, t in gates.written(schema, now))
+    got = _goes(schema, c, k, hints, afresh, False)
+    bad = faults() if got.tight else (0, 0)
+    if any(bad):                                       # something found no room: look longer, for a better one only
+        first = copy.deepcopy(schema)
+        afresh()
+        other = _goes(schema, c, k, hints, afresh, True)
+        if faults() < bad:
+            return other
+        schema.clear()
+        schema.update(first)
+    return got
+
+
+def _goes(schema, c, k, hints, afresh, search):
+    """A wire of the plain drawing that ends up in the way of another is routed afresh, and so on, until it fits. -> Read"""
+    loose, looks, lone, apart = set(), {}, set(), set()
     for more in reversed(range(AGAIN)):
-        got, kept, turned, unreached = _arrange(schema, c, k, hints, loose, looks, lone, apart)
+        got, kept, turned, unreached = _arrange(schema, c, k, hints, loose, looks, lone, apart, search)
         now = Ckt(schema)
         met, broken = _met(schema, now)
         met, broken, crowded = met & kept - loose, broken - apart, unreached - lone and gates.written(schema, now)
@@ -66,8 +87,7 @@ def arrange(schema, c, k, hints):
         loose |= met | {got.before.nets[p] for p in lone}
         apart |= broken
         looks = {**turned, **looks}                    # turned once: twice would go on for ever
-        schema.update(copy.deepcopy(plain))
-        symbols.stamp(schema, c, {v.name: at for v, at in zip(c.devs, where)}, {d["name"]: d.get("band", 0) for d in schema["devices"]})
+        afresh()
     return got
 
 
@@ -120,7 +140,7 @@ def _met(schema, c):
     return {n for text in said for m in [re.match(r"short: nets (.*) are joined|a wire of net (.*) enters", text)] if m for n in (m[1] or m[2]).split(" and ")}, {m[1] for text in said for m in [re.match(r"open: net (.*) is drawn in", text)] if m}
 
 
-def _arrange(schema, c, k, hints, loose, looks, lone, apart):
+def _arrange(schema, c, k, hints, loose, looks, lone, apart, search):
     """One go: `loose` nets are routed afresh; `looks` {mark: the way its name goes}, `lone` {pin the router cannot reach: it carries
     its net's name} and `apart` {net the router leaves in pieces: each carries its name} are known from the last. -> (Read, the nets kept from the plain drawing, the marks whose name the router had to
     turn, the pins it named)"""
@@ -130,7 +150,7 @@ def _arrange(schema, c, k, hints, loose, looks, lone, apart):
     f = e.form
     kept = {f.net(r) for r in f.runs} - set(e.named)
     turned = {f.nets[p] for p in f.nets if f.pins[p][3:] != got.before.pins.get(p, f.pins[p])[3:]}
-    for p in lone - set(f.said):
+    for p in sorted(lone - set(f.said)):
         net, mine = f.nets[p], {"@" + f.nets[p]} & set(f.marks) - e.mine
         if mine and list(f.nets.values()).count(net) == 1:      # its only pin: the port stands at it
             port = mine.pop()
@@ -145,11 +165,11 @@ def _arrange(schema, c, k, hints, loose, looks, lone, apart):
     for i, (things, words, kind, _) in enumerate(e.words):
         if things:
             f.heads["note %d" % i] = (kind, things, *spread(words, kind))
-    s = settle(f, e.orders + draft(got.before, {*e.named, *turned, *loose}), kept, e.even, e.near, kept & (turned | loose), in_the_way(got.before))
+    s = settle(f, e.orders + draft(got.before, {*e.named, *turned, *loose}), kept, e.even, e.near, kept & (turned | loose), in_the_way(got.before), search)
     for net in s.loose:
         e.open[net] = sorted({m[:-2] + ".g" if m.endswith(".x") and f.devs[f.pins[m][0]].kind == "t" else m for r in f.runs if f.net(r) == net for m in f.runs[r][1] if m not in f.runs})
     f = s.form
-    for p in lone:                                     # named from the start, so that room is kept for it
+    for p in sorted(lone):                             # named from the start, so that room is kept for it
         if p in e.open.get(f.nets[p], ()):
             e.open[f.nets[p]].remove(p)
     got.refused = e.notes + [(o[4], _because(o, why)) for o, why in s.refused if o not in e.meek] + [(t, "one side is held by something its image has not: give the wires or the orders of both sides") for t in s.uneven]
@@ -295,6 +315,7 @@ def _join(schema, c, f, open_):
         flat = any(a[1] == b[1] == y and min(a[0], b[0]) <= x <= max(a[0], b[0]) for w in schema["wires"] if w["net"] == l["net"] for a, b in w["segments"])
         b = symbols.mark_box("name", l["net"], x, y, (0, 0), f.text, level=flat)
         maze.block(-(-b[0] // CELL) * CELL, -(-b[1] // CELL) * CELL, b[2] // CELL * CELL, b[3] // CELL * CELL)
+        maze.block(x, y, x, y)                         # and not where it stands: it would be the name of both
     for x0, y0, x1, y1 in noted(f):
         maze.block(-(-x0 // CELL) * CELL, -(-y0 // CELL) * CELL, x1 // CELL * CELL, y1 // CELL * CELL)
     for p in (p for p in f.said if p not in f.look):
@@ -335,6 +356,7 @@ def _join(schema, c, f, open_):
                     mine = [s for s in maze.segments(net) if all((x // CELL, y // CELL) in piece for x, y in s)]
                     if mine:                           # on its wire; a pin on its own has a stub for it
                         tag(schema, c, f, net, mine)
+                        maze.block(*schema["labels"][-1]["at"] * 2)
                     else:
                         R._name_piece(c, schema, maze, net, net, g, by)
                     unreached |= {at[q] for q in g if len(g) == 1 and q in at}

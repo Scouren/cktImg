@@ -38,7 +38,7 @@ over, before the judge and the gates, and draws the schema anew:
 | a | `form.read` | the finished drawing as a `Form`: how each device is turned, what each line of wire joins, what is named where, and the order of all of it on both axes. No distances |
 | b | `short.expand` | shorthands become core hints, written lines first |
 | c | `hints.edit` | each hint replaces what it names in the form; orders come out as `(axis, a, b, tie, line)` |
-| d | `settle.settle` | places for a form: longest paths over difference constraints, one table an axis. The hints' orders and lines are fixed; those of the plain drawing are added while they fit; `room.rectangles` that touch are pushed apart. Headings and remarks are placed with the rest (`heads`), beside the wires that go on from their things, and are walls to the router. What cannot hold is refused with the chain of lines against it (`paths.Axis`) |
+| d | `settle.settle` | places for a form: longest paths over difference constraints, one table an axis. The hints' orders and lines are fixed; those of the plain drawing are added while they fit; `room.rectangles` that touch are pushed apart. Headings and remarks are placed with the rest (`heads`), beside the wires that go on from their things, and are walls to the router. What cannot hold is refused with the chain of lines against it (`paths.Axis`). When the finished drawing has a fault and things still touch, the solver goes back to its best attempt and looks around it (`search`) |
 | e | `ink.stamp`, `arrange._join` | the form is written into the schema; the router joins what no line reaches |
 | f | `form.read` again, `truth` | what the read-back is written from, and what each hint is judged on: never the solver's own idea |
 
