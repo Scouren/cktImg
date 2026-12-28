@@ -584,6 +584,16 @@ class Trial(Case):
         self.assertRegex(moved, r"net n3 runs on another side of .*mpc1")
         self.assertEqual(changed(draw(deck, "\n".join(hints)), before), "changed since the last drawing: nothing\n")
 
+    def test_a_pin_that_looks_away_from_its_line_is_told_with_what_turns_it(self):
+        """The line it names, added, makes the drawing legal."""
+        deck, hints = self.deck("starved_ring.sp")
+        text = self.changed(hints, without=[h for h in hints if h.startswith("face mpc[1..3]")])
+        got = place(deck, text)[1]
+        self.assertFalse(got["legal"])
+        says = re.findall(r"looks right, away from what `wire n3.in .*` joins it to: `(face .*?)` turns it", got["read_back"])
+        self.assertEqual(sorted(says), ["face mn1 : g left", "face mp1 : g left"])
+        self.assertTrue(place(deck, "\n".join([text, *says]))[1]["legal"])
+
     def test_a_note_without_room_is_called_by_its_line(self):
         solve = arrange.settle
 

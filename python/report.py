@@ -1,5 +1,6 @@
 """What comes back to the agent, in circuit terms: verdicts, the read-back, the outcome."""
 import collections
+import re
 from . import form
 from .hints import ranged, split
 from .ink import segments
@@ -77,8 +78,25 @@ def of_hints(result):
     if got.own:
         out.append("no hint asked for this; give a line back changed to change it:")
         out += ["  %s" % l for l in got.own]
-    out += ["ILLEGAL %-8s %s" % f for f in result.findings]
+    for gate, text in result.findings:
+        out += ["ILLEGAL %-8s %s" % (gate, text)] + (["          %s" % w for w in _away(got, text)] if gate == "pierce" else [])
     return "\n".join(out) + "\n"
+
+
+def _away(got, text):
+    """What helps when a wire enters the very part whose pin it is to join: the pin looks away from the rest of its line."""
+    f, (net, name) = got.after, re.fullmatch(r"a wire of net (.*) enters (.*)", text).groups()
+    out = []
+    for h in (h for h in got.hints if h.verb == "wire"):
+        for p in (p for p in h.words if p in f.pins and f.pins[p][0] == name.lower() and f.nets.get(p) == net and f.devs[name.lower()].kind != "blk"):
+            look, axis = f.pins[p][3:], 0 if f.pins[p][3] else 1
+            off = lambda ts: [v for t in ts if (t in f.pins or t in f.at) and f.place(t, axis) is not None for v in [f.place(t, axis) - f.place(p, axis)] if v]
+            ends = [t for t in h.words if t in f.pins or t[0] == "@"]
+            if any(v * look[axis] < 0 for v in off(ends) or off([*h.head[:1], *h.words])):      # what else is on the line; lines of wire where nothing is
+                d, _, pin = p.rpartition(".")
+                turn = "`face %s : g %s` turns it" % (d, form.WAYS[tuple(-v for v in look)]) if pin == "g" else "turn %s with `face`, its other end has to fit too" % d
+                out.append("%s looks %s, away from what `%s` joins it to: %s" % (p, form.WAYS[look], h.of or h.text, turn))
+    return list(dict.fromkeys(out))
 
 
 def changed(result, before):

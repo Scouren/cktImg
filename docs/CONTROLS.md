@@ -119,7 +119,7 @@ Two answers that need a second look:
 - `a wire of net rst runs through the sign vdd`: name the pin whose sign is in the way, `name vdd :
   x1.en`, in place of a `sign` line of yours that names it. It carries the net's name then, no sign.
 - `a wire of net n3 enters MN1`, and MN1 has a pin on n3: the pin looks away from the line it is to
-  join. Turn it, `face mn1 : g left`.
+  join. The answer says which `face` line turns it.
 
 ### An example
 
