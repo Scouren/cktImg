@@ -4,7 +4,7 @@ Oracles: the gates (`gates.check`: nets read back from geometry equal the deck's
 symbol overlap, no wire in a symbol), which share no code with the placer or the router;
 byte equality of two runs; and a metamorphic relation: renaming a net changes no position.
 """
-import glob, os, re, unittest
+import glob, hashlib, json, os, re, unittest
 from cktimg import draw, render_svg
 
 DECKS = sorted(glob.glob(os.path.join(os.path.dirname(__file__), "decks", "*.sp")))
@@ -13,6 +13,13 @@ DECKS = sorted(glob.glob(os.path.join(os.path.dirname(__file__), "decks", "*.sp"
 def read(path):
     with open(path) as f:
         return f.read()
+
+
+def drawn(deck):
+    """What stands where in the drawing of a deck, as one hash."""
+    schema = draw(deck).schema
+    return hashlib.sha1(json.dumps([schema.get(k) for k in ("devices", "wires", "markers", "labels", "junctions", "ports")],
+                                   sort_keys=True, default=str).encode()).hexdigest()
 
 
 class Fixtures(unittest.TestCase):
@@ -32,6 +39,16 @@ class Fixtures(unittest.TestCase):
                 text = read(path)
                 a, b = draw(text), draw(text)
                 self.assertEqual(render_svg(a.schema, a.circuit), render_svg(b.schema, b.circuit))
+
+    def test_no_drawing_changes_that_no_new_statement_asks_to_change(self):
+        """`drawn.json` was written at 515b449d: each deck with its statements, and with none."""
+        with open(os.path.join(os.path.dirname(__file__), "drawn.json")) as f:
+            before = json.load(f)
+        for path in DECKS:
+            text = read(path)
+            for how, deck in (("with", text), ("without", re.sub(r"(?m)^\*@.*\n", "", text))):
+                with self.subTest(deck=os.path.basename(path), statements=how):
+                    self.assertEqual(drawn(deck), before["%s %s" % (os.path.basename(path), how)])
 
     def test_renaming_an_inner_net_moves_nothing(self):
         text = read(os.path.join(os.path.dirname(__file__), "decks", "ota5.sp"))
