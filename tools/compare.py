@@ -11,7 +11,9 @@ Read from the files alone, so whatever wrote them is judged as a whole:
                 name, which run in a bus
     ports       ports that look the same way, and are wired in both or in neither
     signs       pieces of wire (or lone pins) with a rail's own symbol on them in both, not its name
-    notes       the hand sheet's own texts that are there, by their words, over the part or the group they stand over there
+    notes       the hand sheet's own texts that are there, by their words, over the part or the group they stand over there.
+                It knows the pins of a part, not what the part writes: a short heading that starts at the left end of
+                such writing can end before the first pin, and then a wrong place may pass, or a right one not
     on end      names that stand on end
     crossings   wires of two nets that cross
     stray       names that hold nothing (on no pin, and on no wire that has one) and wires that join nothing
@@ -34,6 +36,7 @@ TEXT = re.compile(r'<text [^>]*font-size="([\d.]+)" transform="translate\(([-\d.
 NOTE = re.compile(r"^T \{((?:\\.|[^\\}])*)\} (\S+) (\S+) \S+ \S+ (\S+)", re.M | re.S)
 MARKS = ("label", "ipin", "opin", "iopin")
 SAME = 5                 # px: two devices this near on an axis stand in one column or row
+SMALL, TITLE = 0.25, 0.5  # the size of a note up to which it is a remark, and from which it is a title
 
 
 def expand(label):
@@ -139,14 +142,29 @@ class Sheet:
             x, y = (pins["D"][i] if pins["D"][i] == pins["S"][i] else v for i, v in enumerate((x, y)))
         return x, y
 
+    def spans(self):
+        """{part: [x0, y0, x1, y1]}: how far its pins reach."""
+        return {n: [f(p[i] for p in pins.values()) for f in (min, max) for i in (0, 1)] for n, (_, _, pins) in self.parts.items() if pins}
+
     def about(self, note):
-        """The part a note is about: under a heading the nearest in its width, for a small one the nearest."""
+        """The part a note stands at: the nearest to a remark; under a heading the first from the left with nothing between, else the
+        nearest, what lies left of its start or above it last."""
         words, x, y, size = note
-        wide = 20 * size * max(map(len, words.split("\n")))
-        spans = {n: [f(p[i] for p in pins.values()) for f in (min, max) for i in (0, 1)] for n, (_, _, pins) in self.parts.items() if pins}
-        off = lambda n: max(spans[n][0] - x - (wide if size > 0.25 else 0), x - spans[n][2], 0) * 2 + max(spans[n][1] - y, y - spans[n][3], 0)
-        under = [n for n in spans if spans[n][3] > y] if size > 0.25 else list(spans)
-        return min(under or spans, key=lambda n: (off(n), n), default=None)
+        spans, end = self.spans(), x + (20 * size * max(map(len, words.split("\n"))) if size > SMALL else 0)
+        here = sorted((b[0], n) for n, b in spans.items() if b[0] <= end and b[2] >= x - SAME and b[3] > y) if size > SMALL else []
+        for _, n in here:
+            if not any(m != n and spans[m][3] <= spans[n][1] and spans[m][0] <= spans[n][2] + SAME and spans[m][2] >= spans[n][0] - SAME for _, m in here):
+                return n
+        far = lambda b: max(b[0] - end, 0) * 2 + max(x - b[2], 0) * (4 if size > SMALL else 2) + max(b[1] - y, (y - b[3]) * (4 if size > SMALL else 1), 0)
+        return min(spans, key=lambda n: (far(spans[n]), n), default=None)
+
+    def headed(self, part):
+        """What the heading a part belongs to stands at: the parts of one group have it in common. A heading starts at the left end of
+        its group, over it."""
+        x0, y0, x1, y1 = self.spans().get(part, (0, 0, 0, 0))
+        far = lambda x, y: max(x0 - x, (x - x0) * 2) * 2 + max(y0 - y, (y - y1) * 2, 0)
+        heads = [(far(x, y), self.about((w, x, y, size))) for w, x, y, size in self.notes if SMALL < size < TITLE]
+        return min(heads)[1] if heads else None
 
     def ports(self):
         """{port name: (the way it looks, is it on a wire or a pin)}."""
@@ -214,16 +232,9 @@ def compare(hand, ours):
            "nets": [("%s.%s" % t, *(sorted(" ".join(x) for x in s.group[t][0]) + ["bus"] * s.group[t][1] if t in s.group else None for s in (hand, ours)))
                     for t in sorted(hand.group.keys() & ours.group.keys())],
            "signs": [(p, p in hand.signs, p in ours.signs) for p in sorted(hand.signs | ours.signs)],
-           "notes": [(words[:40].replace("\n", " "), about, now if now == about or about not in ours.parts or now not in hand.parts or now not in _line(hand, about) else about)
-                     for (words, about, now) in _notes(hand, ours)],
+           "notes": [(words[:40].replace("\n", " "), about, now) for words, about, now in _notes(hand, ours)],
            "ports": [(n, ph.get(n), po.get(n)) for n in sorted(ph.keys() | po.keys())]}
     return {k: (sum(a == b for _, a, b in rows), len(rows), ["%s: %s, not %s" % (n, b, a) for n, a, b in rows if a != b]) for k, rows in out.items()}
-
-
-def _line(s, part):
-    """The like parts in one row or column with a part."""
-    x, y = s.place(part)
-    return [n for names in s.alike.values() if part in names for n in names if abs(s.place(n)[0] - x) <= SAME or abs(s.place(n)[1] - y) <= SAME]
 
 
 def _notes(hand, ours):
@@ -231,8 +242,9 @@ def _notes(hand, ours):
     for note in hand.notes:
         bare = lambda t: " ".join(t.split())
         same, about = [q for q in ours.notes if bare(q[0]) and (bare(q[0]) == bare(note[0]) or bare(note[0]).endswith(bare(q[0])))], hand.about(note)
-        same = min(same, key=lambda q: ours.about(q) != about, default=None)      # of several with these words the one that fits
-        yield (note[0], "the page" if note[3] >= 0.5 else about, "nowhere" if same is None else "the page" if same[3] >= 0.5 else ours.about(same))
+        fits = lambda q: ours.about(q) == about or note[3] > SMALL and hand.headed(ours.about(q)) == about      # its own part, or one of its group
+        same = min(same, key=lambda q: not fits(q), default=None)      # of several with these words the one that fits
+        yield (note[0], "the page" if note[3] >= TITLE else about, "nowhere" if same is None else "the page" if same[3] >= TITLE else about if fits(same) else ours.about(same))
 
 
 def main():
