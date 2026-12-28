@@ -13,7 +13,7 @@ from . import form, gates, hints as H, route as R, short, symbols, truth
 from .circuit import Ckt
 from .maze import CELL, Maze
 from .lines import write
-from .ink import GRID, hide, level, notes, segments, spread, stamp, tag
+from .ink import GRID, hide, level, noted, notes, segments, spread, stamp, tag
 from .room import beside, in_the_way
 from .settle import WIDE, settle
 
@@ -295,6 +295,8 @@ def _join(schema, c, f, open_):
         flat = any(a[1] == b[1] == y and min(a[0], b[0]) <= x <= max(a[0], b[0]) for w in schema["wires"] if w["net"] == l["net"] for a, b in w["segments"])
         b = symbols.mark_box("name", l["net"], x, y, (0, 0), f.text, level=flat)
         maze.block(-(-b[0] // CELL) * CELL, -(-b[1] // CELL) * CELL, b[2] // CELL * CELL, b[3] // CELL * CELL)
+    for x0, y0, x1, y1 in noted(f):
+        maze.block(-(-x0 // CELL) * CELL, -(-y0 // CELL) * CELL, x1 // CELL * CELL, y1 // CELL * CELL)
     for p in (p for p in f.said if p not in f.look):
         (x, y), (ex, ey) = f.spot(p), f.pins[p][3:]
         maze.block(min(x + ex * CELL, x + 2 * ex * CELL), min(y + ey * CELL, y + 2 * ey * CELL), max(x + ex * CELL, x + 2 * ex * CELL), max(y + ey * CELL, y + 2 * ey * CELL))

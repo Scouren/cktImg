@@ -103,11 +103,16 @@ def stamp(f, schema, c, asked=(), hidden=()):
     schema["junctions"] = sorted([x, y] for (_, x, y), ways in arms.items() if len(ways) > 2)
 
 
+def noted(f):
+    """[(x0, y0, x1, y1)]: the notes that stand over or under something."""
+    return [(*f.at[n], f.at[n][0] + w, f.at[n][1] + h) for n, (_, _, w, h) in f.heads.items() if n in f.at]
+
+
 def tag(schema, c, f, net, segs, kind="name"):
     """Write the name of a net on its wire, at a clear spot of these pieces."""
     box = lambda x, y, level: symbols.mark_box(kind, net, x, y, (0, 0), f.text, level=level)
     flat = lambda x, y: any(a[1] == b[1] == y and min(a[0], b[0]) <= x <= max(a[0], b[0]) for w in schema["wires"] if w["net"] in f.names for a, b in w["segments"])
-    taken = written(schema, c, f) + [symbols.mark_box("name", l["net"], *l["at"], (0, 0), f.text, level=flat(*l["at"])) for l in schema["labels"] if l.get("side") == [0, 0]]
+    taken = written(schema, c, f) + noted(f) + [symbols.mark_box("name", l["net"], *l["at"], (0, 0), f.text, level=flat(*l["at"])) for l in schema["labels"] if l.get("side") == [0, 0]]
     _mark(schema, c, kind, net, _bare_spot(schema, net, segs, box, taken)[0], [0, 0])
 
 

@@ -8,6 +8,7 @@ sources that says otherwise. Lengths come from here alone: things are pushed apa
 touch, then everything with room to spare stands in the middle of it.
 """
 import copy
+from . import heads
 from .form import SPAN, flush, like, off, owner, taps
 from .ink import GRID, STEP
 from .paths import NO, Axis
@@ -149,51 +150,11 @@ def _try(plain, orders, kept, loose, bends, even, near, gone):
             for w in [o, *filter(None, with_)]:
                 _put(s, *w)
                 s.soft |= {(w[0], owner(form, w[1]), owner(form, w[2]))} | ({(w[0], owner(form, w[2]), owner(form, w[1]))} if w[3] else set())
-    _head(s)
+    if form.heads:
+        _place(s, False)
+        heads.tie(s)
     _part(s)
     return s
-
-
-def _head(s):
-    """Each heading goes above the things it is over, at their left end, and each remark under its device, as near as the wires
-    there let it. What stood over the things stands over the heading: it makes room."""
-    if not s.form.heads:
-        return
-    _place(s, False)
-    own, at, wired = {}, s.form.at, {m for _, ms in s.form.runs.values() for m in ms}
-    for r in rectangles(s.form):
-        (t, *more) = {t for t, _ in r.own}
-        if not more:                                   # all that moves with a thing, as far as it reaches from its place
-            b, old = [v - at[t][n % 2] for n, v in enumerate(r.box)], own.get(t)
-            own[t] = [f(p, q) for f, p, q in zip((min, min, max, max), old, b)] if old else b
-    (over, down), gap = s.axes, GRID
-    ends = lambda things: (min((t for t in things if t in own), key=lambda t: at[t][n] + own[t][n]) for n in (0, 1))
-    met = {(run, at[top][1]) for kind, things, wide, _ in s.form.heads.values() if kind == "heading" for left, top in [tuple(ends(things))]
-           for run, x in _reached(s, things, at[top][1] + own[top][1]) if 0 <= x - at[left][0] - own[left][0] <= wide}      # lines that would run through a heading
-    for name, (kind, things, wide, high) in s.form.heads.items():
-        left, top = ends(things)
-        for run in {run for run, _ in _reached(s, things, at[top][1] + own[top][1]) if kind == "heading" and (run, at[top][1]) in met}:
-            down.add(name, run, high + gap, None)      # it is theirs: the heading goes above, level with those beside it
-        things = [t for t in things if t in own]
-        over.tie(left, name, own[left][0] // GRID * GRID, None)
-        if kind == "remark":
-            down.add(top, name, -(-(own[top][3] + 4) // GRID) * GRID, None)
-        else:
-            for t in things:
-                down.add(name, t, -(-(high + gap - own[t][1]) // GRID) * GRID, None)
-        x0 = at[left][0] + own[left][0]
-        for t in [t for t in own if t not in things and t not in wired and t not in s.form.heads and t in down.i and at[t][0] + own[t][0] < x0 + wide and at[t][0] + own[t][2] > x0]:
-            if kind == "heading" and at[t][1] < at[top][1]:
-                down.add(t, name, -(-(own[t][3] + gap) // GRID) * GRID, None)
-            elif kind == "remark" and at[t][1] > at[top][1]:       # nearer to its own device than to the next
-                down.add(name, t, -(-(high + 4 * gap - own[t][1]) // GRID) * GRID, None)
-
-
-def _reached(s, things, edge):
-    """[(line, x)]: the level lines above the upper edge of these things that their pins go up to, with nothing else between, and where."""
-    f = s.form
-    up = [(r, f.place(m, 0)) for r, (level, ms) in f.runs.items() if level and f.at[r][1] < edge for m in ms if m in f.pins and owner(f, m) in things]
-    return [(r, x) for r, x in up if not any(f.at[r][1] < f.at[t][1] < edge and abs(f.at[t][0] - x) < STEP for t in f.devs if t not in things)]
 
 
 def _ends(s, run, plain):

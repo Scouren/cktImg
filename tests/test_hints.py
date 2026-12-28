@@ -544,6 +544,16 @@ class Trial(Case):
         self.assertTrue(low < cards[1] and cards[1] + cards[3] < models[1])
         self.assertEqual([(d["x"], d["y"]) for d in r.schema["devices"]], [(d["x"], d["y"]) for d in plain.schema["devices"]])
 
+    def test_no_wire_of_its_own_runs_through_a_note(self):
+        """Beside any other hint: a note stands beside the wires that go on from its device, those of the router too."""
+        for name, order in (("ota5.sp", "row m1 m2"), ("miller.sp", "left m1 m2"), ("ldo.sp", "above r1 r2")):
+            deck = self.deck(name)[0]
+            base = draw(deck, order).findings
+            for d in draw(deck).schema["devices"]:
+                r = draw(deck, "%s\nnote over %s : a heading\nnote %s : a remark" % (order, d["name"], d["name"]))
+                self.assertEqual([t for _, t in r.findings if "a heading" in t or "a remark" in t], [], (name, d["name"]))
+                self.assertLessEqual(len(r.findings), len(base), (name, d["name"]))
+
     def test_a_heading_with_no_room_says_so(self):
         """A note alone moves nothing: far from what it is over, its line is not wholly shown."""
         x, y, near = room.beside([(0, 0, 40, 40)], [(0, 0, 40, 40), (-500, -400, 900, 0)], "heading", (120, 19))
