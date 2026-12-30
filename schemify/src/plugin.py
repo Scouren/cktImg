@@ -75,9 +75,11 @@ def draw(args):
 
 
 def main():
-    send({"abi": 1, "prefix": "cktimg", "functions": [], "tools": ["cktimg.draw"]})
     import sprack  # noqa: F401  (warm: the deck's own import and the engine are loaded once)
     import cktimg  # noqa: F401
+    # Said once a drawing can start at once: a call waits for the hello outside the window's frame,
+    # and for its answer inside.
+    send({"abi": 1, "prefix": "cktimg", "functions": [], "tools": ["cktimg.draw"]})
     for line in sys.stdin:
         req = json.loads(line)
         rid = req["id"]
